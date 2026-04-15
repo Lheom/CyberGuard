@@ -1,0 +1,66 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Application user profile with role-based access.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "email": { "type": "string", "format": "email" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["citizen", "investigator", "admin"] },
+        "agency": { "type": "string", "description": "Agency name for investigators and admins" },
+        "idProofUrl": { "type": "string", "description": "URL to ID proof document for investigators" },
+        "isVerified": { "type": "boolean", "description": "Whether the investigator's ID has been verified by an admin" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "createdAt"]
+    },
+    "Case": {
+      "title": "Case",
+      "description": "Cybercrime case report.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "investigating", "resolved", "closed"] },
+        "category": { "type": "string" },
+        "reporterUid": { "type": "string" },
+        "assignedInvestigatorUid": { "type": "string" },
+        "evidenceUrls": { "type": "array", "items": { "type": "string" } },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "status", "reporterUid", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable record of actions taken on a case.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "caseId": { "type": "string" },
+        "action": { "type": "string" },
+        "details": { "type": "string" },
+        "userUid": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["caseId", "action", "userUid", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": "User",
+      "description": "User profiles"
+    },
+    "/cases/{caseId}": {
+      "schema": "Case",
+      "description": "Cybercrime cases"
+    },
+    "/cases/{caseId}/logs/{logId}": {
+      "schema": "AuditLog",
+      "description": "Audit logs for a specific case"
+    }
+  }
+}

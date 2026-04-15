@@ -1,0 +1,527 @@
+import React, { useState, useEffect } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
+import { useAuth } from '../contexts/AuthContext';
+import { db, storage } from '../firebase';
+import { doc, getDoc, collection, query, onSnapshot, orderBy, updateDoc, addDoc, increment } from 'firebase/firestore';
+import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { Case, Evidence, AuditLog, CaseStatus } from '../types';
+import { handleFirestoreError, OperationType } from '../lib/firestore-errors';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { Separator } from '@/components/ui/separator';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { 
+  Shield, 
+  FileUp, 
+  History as HistoryIcon, 
+  Info, 
+  ExternalLink, 
+  CheckCircle2, 
+  AlertCircle, 
+  User as UserIcon, 
+  MessageSquare, 
+  Send 
+} from 'lucide-react';
+import { toast } from 'sonner';
+import { LiquidGlassCard } from '@/components/ui/liquid-glass';
+
+interface PrivateNote {
+  id: string;
+  authorUid: string;
+  authorName: string;
+  content: string;
+  createdAt: string;
+}
+
+const CaseDetails: React.FC = () => {
+  const { id } = useParams<{ id: string }>();
+  const { profile, isAdmin, isInvestigator } = useAuth();
+  const [caseData, setCaseData] = useState<Case | null>(null);
+  const [evidence, setEvidence] = useState<Evidence[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  const [privateNotes, setPrivateNotes] = useState<PrivateNote[]>([]);
+  const [newNote, setNewNote] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [isUploading, setIsUploading] = useState(false);
+  const [isAddingNote, setIsAddingNote] = useState(false);
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!id || !profile) return;
+
+    const caseRef = doc(db, 'cases', id);
+    const unsubscribeCase = onSnapshot(caseRef, (doc) => {
+      if (doc.exists()) {
+        const data = doc.data();
+        // Check if investigator is verified
+        if (isInvestigator && !profile.isVerified && data.reporterUid !== profile.uid) {
+          toast.error("Investigator verification required to view this case.");
+          navigate('/dashboard');
+          return;
+        }
+        setCaseData({ id: doc.id, ...data } as Case);
+      } else {
+        toast.error("Case not found");
+        navigate('/dashboard');
+      }
+      setLoading(false);
+    }, (error) => {
+      handleFirestoreError(error, OperationType.GET, `cases/${id}`);
+      setLoading(false);
+    });
+
+    const evidenceQuery = query(collection(db, `cases/${id}/evidence`), orderBy('createdAt', 'desc'));
+    const unsubscribeEvidence = onSnapshot(evidenceQuery, (snapshot) => {
+      setEvidence(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Evidence)));
+    }, (error) => {
+      handleFirestoreError(error, OperationType.LIST, `cases/${id}/evidence`);
+    });
+
+    const auditQuery = query(collection(db, `cases/${id}/auditLogs`), orderBy('timestamp', 'desc'));
+    const unsubscribeAudit = onSnapshot(auditQuery, (snapshot) => {
+      setAuditLogs(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as AuditLog)));
+    }, (error) => {
+      handleFirestoreError(error, OperationType.LIST, `cases/${id}/auditLogs`);
+    });
+
+    // Fetch private notes for investigators and admins
+    let unsubscribeNotes = () => {};
+    if (isAdmin || isInvestigator) {
+      const notesQuery = query(collection(db, `cases/${id}/privateNotes`), orderBy('createdAt', 'desc'));
+      unsubscribeNotes = onSnapshot(notesQuery, (snapshot) => {
+        setPrivateNotes(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as PrivateNote)));
+      }, (error) => {
+        handleFirestoreError(error, OperationType.LIST, `cases/${id}/privateNotes`);
+      });
+    }
+
+    return () => {
+      unsubscribeCase();
+      unsubscribeEvidence();
+      unsubscribeAudit();
+      unsubscribeNotes();
+    };
+  }, [id, profile, navigate, isAdmin, isInvestigator]);
+
+  const handleStatusUpdate = async (newStatus: CaseStatus) => {
+    if (!caseData || !profile) return;
+    try {
+      const updateData: any = {
+        status: newStatus,
+        updatedAt: new Date().toISOString(),
+      };
+
+      // If assigning to self
+      if (newStatus === 'assigned' && !caseData.assignedInvestigatorUid) {
+        updateData.assignedInvestigatorUid = profile.uid;
+      }
+
+      try {
+        await updateDoc(doc(db, 'cases', caseData.id), updateData);
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `cases/${caseData.id}`);
+        return;
+      }
+
+      try {
+        await addDoc(collection(db, `cases/${caseData.id}/auditLogs`), {
+          caseId: caseData.id,
+          userUid: profile.uid,
+          action: newStatus === 'assigned' ? 'Case Assigned' : 'Status Updated',
+          details: newStatus === 'assigned' 
+            ? `Case assigned to ${profile.displayName}`
+            : `Status changed from ${caseData.status} to ${newStatus}`,
+          timestamp: new Date().toISOString(),
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.CREATE, `cases/${caseData.id}/auditLogs`);
+        return;
+      }
+
+      // Update global stats if case is closed
+      if (newStatus === 'closed' && caseData.status !== 'closed') {
+        try {
+          await updateDoc(doc(db, 'metadata', 'stats'), {
+            resolvedCases: increment(1)
+          });
+        } catch (error) {
+          console.error("Error updating global stats:", error);
+        }
+      }
+
+      toast.success(`Status updated to ${newStatus}`);
+    } catch (error) {
+      console.error("Error updating status:", error);
+      toast.error("Failed to update status.");
+    }
+  };
+
+  const handleAddPrivateNote = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newNote.trim() || !caseData || !profile) return;
+
+    setIsAddingNote(true);
+    try {
+      const noteData = {
+        caseId: caseData.id,
+        authorUid: profile.uid,
+        authorName: profile.displayName,
+        content: newNote.trim(),
+        createdAt: new Date().toISOString(),
+      };
+
+      try {
+        await addDoc(collection(db, `cases/${caseData.id}/privateNotes`), noteData);
+      } catch (error) {
+        handleFirestoreError(error, OperationType.CREATE, `cases/${caseData.id}/privateNotes`);
+        return;
+      }
+
+      try {
+        await addDoc(collection(db, `cases/${caseData.id}/auditLogs`), {
+          caseId: caseData.id,
+          userUid: profile.uid,
+          action: 'Private Note Added',
+          details: `Investigator ${profile.displayName} added a private note.`,
+          timestamp: new Date().toISOString(),
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.CREATE, `cases/${caseData.id}/auditLogs`);
+        return;
+      }
+
+      setNewNote('');
+      toast.success("Private note added");
+    } catch (error) {
+      console.error("Error adding note:", error);
+      toast.error("Failed to add note.");
+    } finally {
+      setIsAddingNote(false);
+    }
+  };
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !caseData || !profile) return;
+
+    setIsUploading(true);
+    try {
+      const storageRef = ref(storage, `evidence/${caseData.id}/${Date.now()}_${file.name}`);
+      const snapshot = await uploadBytes(storageRef, file);
+      const url = await getDownloadURL(snapshot.ref);
+
+      // In a real app, we'd calculate a real hash here. For this demo, we'll use a placeholder.
+      const hash = `SHA256:${Math.random().toString(36).substring(2, 15)}`;
+
+      try {
+        await addDoc(collection(db, `cases/${caseData.id}/evidence`), {
+          caseId: caseData.id,
+          uploaderUid: profile.uid,
+          fileName: file.name,
+          fileType: file.type,
+          fileUrl: url,
+          hash,
+          createdAt: new Date().toISOString(),
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.CREATE, `cases/${caseData.id}/evidence`);
+        return;
+      }
+
+      try {
+        await addDoc(collection(db, `cases/${caseData.id}/auditLogs`), {
+          caseId: caseData.id,
+          userUid: profile.uid,
+          action: 'Evidence Uploaded',
+          details: `File: ${file.name} (Hash: ${hash})`,
+          timestamp: new Date().toISOString(),
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.CREATE, `cases/${caseData.id}/auditLogs`);
+        return;
+      }
+
+      toast.success("Evidence uploaded successfully");
+    } catch (error) {
+      console.error("Error uploading file:", error);
+      toast.error("Failed to upload evidence.");
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  const getStatusBadge = (status: CaseStatus) => {
+    switch (status) {
+      case 'pending': return <Badge variant="outline" className="bg-yellow-500 text-white border-none px-3 py-1 shadow-sm">Pending</Badge>;
+      case 'assigned': return <Badge variant="outline" className="bg-blue-600 text-white border-none px-3 py-1 shadow-sm">Assigned</Badge>;
+      case 'investigating': return <Badge variant="outline" className="bg-purple-600 text-white border-none px-3 py-1 shadow-sm">Investigating</Badge>;
+      case 'reviewing': return <Badge variant="outline" className="bg-orange-500 text-white border-none px-3 py-1 shadow-sm">Reviewing</Badge>;
+      case 'closed': return <Badge variant="outline" className="bg-green-600 text-white border-none px-3 py-1 shadow-sm">Closed</Badge>;
+    }
+  };
+
+  if (loading) return <div className="flex justify-center py-20"><div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div></div>;
+  if (!caseData) return null;
+
+  return (
+    <div className="flex flex-col gap-8">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex items-center gap-4">
+          <Button variant="outline" size="icon" onClick={() => navigate('/dashboard')}>
+            <HistoryIcon className="w-4 h-4 rotate-180" />
+          </Button>
+          <div>
+            <div className="flex items-center gap-2">
+              <h1 className="text-3xl font-bold tracking-tight">{caseData.title}</h1>
+              <Badge variant="outline" className="font-mono">{caseData.trackingId}</Badge>
+            </div>
+            <p className="text-muted-foreground">Reported on {new Date(caseData.createdAt).toLocaleDateString()}</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          {(isAdmin || isInvestigator) && (
+            <div className="flex gap-2">
+              {caseData.status === 'pending' && (
+                <AlertDialog>
+                  <AlertDialogTrigger>
+                    <Button>
+                      <UserIcon className="w-4 h-4 mr-2" />
+                      Assign to Me
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Assign Case to Yourself?</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        Are you sure you want to be assigned to this case? This will mark you as the lead investigator.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Cancel</AlertDialogCancel>
+                      <AlertDialogAction onClick={() => handleStatusUpdate('assigned')}>
+                        Confirm Assignment
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              )}
+              {caseData.status === 'assigned' && (
+                <Button onClick={() => handleStatusUpdate('investigating')}>Start Investigation</Button>
+              )}
+              {caseData.status === 'investigating' && (
+                <Button onClick={() => handleStatusUpdate('reviewing')}>Submit for Review</Button>
+              )}
+              {caseData.status === 'reviewing' && isAdmin && (
+                <AlertDialog>
+                  <AlertDialogTrigger>
+                    <Button className="bg-green-600 hover:bg-green-700">Close Case</Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        This will permanently close the case. This action cannot be undone and will be logged in the audit trail.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Cancel</AlertDialogCancel>
+                      <AlertDialogAction onClick={() => handleStatusUpdate('closed')} className="bg-green-600 hover:bg-green-700">
+                        Confirm & Close Case
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <div className="lg:col-span-2 space-y-8">
+          <LiquidGlassCard className="p-6 border-white/10 bg-black/40">
+            <div className="flex items-center gap-2 mb-6">
+              <Info className="w-5 h-5 text-primary" />
+              <h2 className="text-xl font-bold text-white">Case Details</h2>
+            </div>
+            <div className="space-y-4">
+              <div>
+                <Label className="text-white/50">Crime Category</Label>
+                <p className="font-medium text-white">{caseData.category}</p>
+              </div>
+              <div>
+                <Label className="text-white/50">Description</Label>
+                <p className="leading-relaxed text-white/80">{caseData.description}</p>
+              </div>
+              <Separator className="bg-white/10" />
+              <div className="grid grid-cols-2 gap-4 text-sm">
+                <div>
+                  <Label className="text-white/50">Current Status</Label>
+                  <div className="mt-1">
+                    {getStatusBadge(caseData.status)}
+                  </div>
+                </div>
+                <div>
+                  <Label className="text-white/50">Last Updated</Label>
+                  <p className="mt-1 text-white/80">{new Date(caseData.updatedAt).toLocaleString()}</p>
+                </div>
+              </div>
+            </div>
+          </LiquidGlassCard>
+
+          {(isAdmin || isInvestigator) && (
+            <LiquidGlassCard className="p-6 border-white/10 bg-black/40">
+              <div className="mb-6">
+                <div className="flex items-center gap-2 mb-1">
+                  <MessageSquare className="w-5 h-5 text-primary" />
+                  <h2 className="text-xl font-bold text-white">Private Investigator Notes</h2>
+                </div>
+                <p className="text-sm text-white/50">Confidential notes visible only to authorized personnel.</p>
+              </div>
+              <div className="space-y-6">
+                <form onSubmit={handleAddPrivateNote} className="flex gap-2">
+                  <Input 
+                    placeholder="Add a private note..." 
+                    value={newNote}
+                    onChange={(e) => setNewNote(e.target.value)}
+                    disabled={isAddingNote}
+                    className="bg-white/5 border-white/10 text-white placeholder:text-white/30"
+                  />
+                  <Button type="submit" size="icon" disabled={isAddingNote || !newNote.trim()}>
+                    <Send className="w-4 h-4" />
+                  </Button>
+                </form>
+
+                <div className="space-y-4">
+                  {privateNotes.length === 0 ? (
+                    <p className="text-center py-4 text-sm text-white/30 italic">No private notes yet.</p>
+                  ) : (
+                    privateNotes.map((note) => (
+                      <div key={note.id} className="p-4 rounded-xl bg-white/5 border border-white/10">
+                        <div className="flex justify-between items-start mb-2">
+                          <span className="text-xs font-bold text-primary">{note.authorName}</span>
+                          <span className="text-[10px] text-white/40">{new Date(note.createdAt).toLocaleString()}</span>
+                        </div>
+                        <p className="text-sm leading-relaxed text-white/80">{note.content}</p>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </LiquidGlassCard>
+          )}
+
+          <LiquidGlassCard className="p-6 border-white/10 bg-black/40">
+            <div className="flex flex-row items-center justify-between mb-6">
+              <div className="flex items-center gap-2">
+                <Shield className="w-5 h-5 text-primary" />
+                <h2 className="text-xl font-bold text-white">Digital Evidence</h2>
+              </div>
+              {(isAdmin || isInvestigator) && (
+                <div className="relative">
+                  <Input 
+                    type="file" 
+                    className="hidden" 
+                    id="evidence-upload" 
+                    onChange={handleFileUpload}
+                    disabled={isUploading}
+                  />
+                  <label 
+                    htmlFor="evidence-upload" 
+                    className={cn(
+                      buttonVariants({ variant: "secondary", size: "sm" }), 
+                      "cursor-pointer gap-2 bg-white/10 hover:bg-white/20 text-white border-white/10",
+                      isUploading && "opacity-50 pointer-events-none"
+                    )}
+                  >
+                    <FileUp className="w-4 h-4" />
+                    {isUploading ? "Uploading..." : "Upload Evidence"}
+                  </label>
+                </div>
+              )}
+            </div>
+            <div>
+              {evidence.length === 0 ? (
+                <div className="text-center py-10 text-white/30">
+                  No evidence uploaded yet.
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {evidence.map((e) => (
+                    <div key={e.id} className="flex items-center justify-between p-4 rounded-xl border border-white/10 bg-white/5">
+                      <div className="flex items-center gap-3">
+                        <div className="p-2 rounded-lg bg-primary/20">
+                          <FileUp className="w-4 h-4 text-primary" />
+                        </div>
+                        <div>
+                          <p className="font-medium text-sm text-white">{e.fileName}</p>
+                          <p className="text-xs text-white/40 font-mono">{e.hash}</p>
+                        </div>
+                      </div>
+                      <a 
+                        href={e.fileUrl} 
+                        target="_blank" 
+                        rel="noopener noreferrer"
+                        className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "text-white/70 hover:text-white hover:bg-white/10")}
+                      >
+                        <ExternalLink className="w-4 h-4" />
+                      </a>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </LiquidGlassCard>
+        </div>
+
+        <div className="space-y-8">
+          <LiquidGlassCard className="h-[600px] p-6 border-white/10 bg-black/40">
+            <div className="flex flex-col h-full">
+              <div className="mb-6">
+                <div className="flex items-center gap-2 mb-1">
+                  <HistoryIcon className="w-5 h-5 text-primary" />
+                  <h2 className="text-xl font-bold text-white">Audit Trail</h2>
+                </div>
+                <p className="text-sm text-white/50">Immutable record of all case activities.</p>
+              </div>
+              <div className="flex-1 overflow-hidden">
+                <ScrollArea className="h-full pr-4">
+                  <div className="space-y-6 relative before:absolute before:left-2 before:top-2 before:bottom-2 before:w-px before:bg-white/10">
+                    {auditLogs.map((log) => (
+                      <div key={log.id} className="relative pl-8">
+                        <div className="absolute left-0 top-1 w-4 h-4 rounded-full bg-black border-2 border-primary shadow-[0_0_10px_rgba(var(--primary),0.5)]" />
+                        <div className="flex flex-col gap-1">
+                          <p className="font-bold text-sm text-white">{log.action}</p>
+                          <p className="text-xs text-white/60">{log.details}</p>
+                          <p className="text-[10px] text-white/40">{new Date(log.timestamp).toLocaleString()}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </ScrollArea>
+              </div>
+            </div>
+          </LiquidGlassCard>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default CaseDetails;

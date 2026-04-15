@@ -1,0 +1,96 @@
+import React from 'react';
+import { Shield, Mail, Phone, MapPin, Facebook, Twitter, Linkedin, Github } from 'lucide-react';
+import { Separator } from '@/components/ui/separator';
+
+const Footer: React.FC = () => {
+  return (
+    <footer className="bg-black/20 border-t border-white/5 pt-16 pb-8">
+      <div className="container mx-auto px-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-12 mb-12">
+          {/* Brand Section */}
+          <div className="space-y-6">
+            <div className="flex items-center gap-2">
+              <div className="w-10 h-10 rounded-xl bg-primary/20 flex items-center justify-center border border-primary/30">
+                <Shield className="w-6 h-6 text-primary" />
+              </div>
+              <span className="text-2xl font-bold tracking-tight text-white">CyberGuard</span>
+            </div>
+            <p className="text-white/50 leading-relaxed text-sm">
+              Bangladesh's unified digital forensics and cybercrime response platform. Protecting citizens and empowering investigators.
+            </p>
+            <div className="flex gap-4">
+              <a href="#" className="p-2 rounded-xl bg-white/5 hover:bg-primary hover:text-primary-foreground transition-all border border-white/5">
+                <Facebook className="w-4 h-4" />
+              </a>
+              <a href="#" className="p-2 rounded-xl bg-white/5 hover:bg-primary hover:text-primary-foreground transition-all border border-white/5">
+                <Twitter className="w-4 h-4" />
+              </a>
+              <a href="#" className="p-2 rounded-xl bg-white/5 hover:bg-primary hover:text-primary-foreground transition-all border border-white/5">
+                <Linkedin className="w-4 h-4" />
+              </a>
+              <a href="#" className="p-2 rounded-xl bg-white/5 hover:bg-primary hover:text-primary-foreground transition-all border border-white/5">
+                <Github className="w-4 h-4" />
+              </a>
+            </div>
+          </div>
+
+          {/* Quick Links */}
+          <div>
+            <h4 className="font-bold mb-6 text-white">Quick Links</h4>
+            <ul className="space-y-4 text-white/50 text-sm">
+              <li><a href="/" className="hover:text-primary transition-colors">Home</a></li>
+              <li><a href="/dashboard" className="hover:text-primary transition-colors">Dashboard</a></li>
+              <li><a href="#" className="hover:text-primary transition-colors">Report Crime</a></li>
+              <li><a href="#" className="hover:text-primary transition-colors">Track Status</a></li>
+              <li><a href="/awareness" className="hover:text-primary transition-colors">Awareness Portal</a></li>
+            </ul>
+          </div>
+
+          {/* Agencies */}
+          <div>
+            <h4 className="font-bold mb-6 text-white">Partner Agencies</h4>
+            <ul className="space-y-4 text-white/50 text-sm">
+              <li><a href="#" className="hover:text-primary transition-colors">Bangladesh Police (CID)</a></li>
+              <li><a href="#" className="hover:text-primary transition-colors">BTRC</a></li>
+              <li><a href="#" className="hover:text-primary transition-colors">DMP Cyber Crime Unit</a></li>
+              <li><a href="#" className="hover:text-primary transition-colors">ICT Division</a></li>
+              <li><a href="#" className="hover:text-primary transition-colors">Cyber Security Agency</a></li>
+            </ul>
+          </div>
+
+          {/* Contact Info */}
+          <div>
+            <h4 className="font-bold mb-6 text-white">Contact Us</h4>
+            <ul className="space-y-4 text-white/50 text-sm">
+              <li className="flex items-start gap-3">
+                <MapPin className="w-5 h-5 text-primary shrink-0" />
+                <span>Cyber Police Centre, CID HQ, Malibagh, Dhaka-1217, Bangladesh</span>
+              </li>
+              <li className="flex items-center gap-3">
+                <Phone className="w-5 h-5 text-primary shrink-0" />
+                <span>+880 1733-331199 (Hotline)</span>
+              </li>
+              <li className="flex items-center gap-3">
+                <Mail className="w-5 h-5 text-primary shrink-0" />
+                <span>support@cyberguard.gov.bd</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <Separator className="mb-8 bg-white/5" />
+
+        <div className="flex flex-col md:flex-row justify-between items-center gap-4 text-xs text-white/30">
+          <p>© {new Date().getFullYear()} CyberGuard Bangladesh. All rights reserved.</p>
+          <div className="flex gap-8">
+            <a href="#" className="hover:text-primary transition-colors">Privacy Policy</a>
+            <a href="#" className="hover:text-primary transition-colors">Terms of Service</a>
+            <a href="#" className="hover:text-primary transition-colors">Cookie Policy</a>
+          </div>
+        </div>
+      </div>
+    </footer>
+  );
+};
+
+export default Footer;
