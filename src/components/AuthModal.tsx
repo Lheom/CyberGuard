@@ -25,7 +25,7 @@ import { UserRole, UserProfile } from '../types';
 import { toast } from 'sonner';
 
 interface AuthModalProps {
-  trigger?: React.ReactNode;
+  trigger?: React.ReactElement;
   defaultMode?: 'login' | 'signup';
 }
 
@@ -89,9 +89,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ trigger, defaultMode = 'lo
 
   return (
     <Dialog>
-      <DialogTrigger>
-        {trigger || <Button>Get Started</Button>}
-      </DialogTrigger>
+      <DialogTrigger render={trigger || <Button>Get Started</Button>} />
       <DialogContent className="sm:max-w-[400px] bg-background border-white/10">
         <DialogHeader>
           <DialogTitle className="text-2xl font-bold text-white flex items-center gap-2">

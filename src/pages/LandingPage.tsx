@@ -1,9 +1,9 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { auth, googleProvider } from '../firebase';
 import { signInWithPopup } from 'firebase/auth';
-import { Shield, FileText, Search, BarChart3, Lock, Users, ArrowRight, MousePointer2, Smartphone, HelpCircle } from 'lucide-react';
-import { motion } from 'motion/react';
+import { Shield, FileText, Search, BarChart3, Lock, Users, ArrowRight, MousePointer2, Smartphone, HelpCircle, ChevronLeft, ChevronRight, BrainCircuit, Network } from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
 import { LiquidGlassCard } from '@/components/ui/liquid-glass';
 
 import SidebarMenu from '../components/SidebarMenu';
@@ -17,6 +17,7 @@ import { AuthModal } from '../components/AuthModal';
 const LandingPage: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const [currentSlide, setCurrentSlide] = useState(0);
 
   // Redirect if already logged in
   React.useEffect(() => {
@@ -24,6 +25,34 @@ const LandingPage: React.FC = () => {
       navigate('/dashboard');
     }
   }, [user, navigate]);
+
+  const carouselSlides = [
+    {
+      icon: <Shield className="w-12 h-12 text-primary" />,
+      title: "Secure Investigation Hub",
+      description: "Real-time digital forensics and case management for modern law enforcement."
+    },
+    {
+      icon: <BrainCircuit className="w-12 h-12 text-primary" />,
+      title: "AI-Powered Analysis",
+      description: "Automated threat detection and intelligent case routing capabilities."
+    },
+    {
+      icon: <Network className="w-12 h-12 text-primary" />,
+      title: "Agency Collaboration",
+      description: "Seamless secure data sharing between CID, DMP, and BTRC."
+    }
+  ];
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setCurrentSlide((prev) => (prev + 1) % carouselSlides.length);
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [carouselSlides.length]);
+
+  const nextSlide = () => setCurrentSlide((prev) => (prev + 1) % carouselSlides.length);
+  const prevSlide = () => setCurrentSlide((prev) => (prev - 1 + carouselSlides.length) % carouselSlides.length);
 
   const features = [
     {
@@ -113,28 +142,66 @@ const LandingPage: React.FC = () => {
             referrerPolicy="no-referrer"
           />
           <div className="absolute inset-0 flex items-center justify-center z-20 px-4">
-            <LiquidGlassCard
-              glowIntensity="lg"
-              shadowIntensity="lg"
-              borderRadius="32px"
-              blurIntensity="lg"
-              className="p-6 md:p-12 border-white/20 bg-black/40 backdrop-blur-2xl max-w-[90%] md:max-w-md w-full"
-            >
-              <div className="flex flex-col items-center gap-6 w-full">
-                <div className="w-20 h-20 rounded-2xl bg-primary/20 flex items-center justify-center border border-primary/30">
-                  <Shield className="w-12 h-12 text-primary" />
+            <div className="relative max-w-[90%] md:max-w-md w-full flex items-center">
+              <Button 
+                variant="ghost" 
+                size="icon" 
+                className="absolute -left-12 z-30 text-white/50 hover:text-white hover:bg-white/10 hidden md:flex"
+                onClick={prevSlide}
+              >
+                <ChevronLeft className="w-8 h-8" />
+              </Button>
+
+              <LiquidGlassCard
+                glowIntensity="lg"
+                shadowIntensity="lg"
+                borderRadius="32px"
+                blurIntensity="lg"
+                className="p-6 md:p-12 border-white/20 bg-black/40 backdrop-blur-2xl w-full overflow-hidden"
+              >
+                <div className="flex flex-col items-center gap-6 w-full">
+                  <AnimatePresence mode="wait">
+                    <motion.div
+                      key={currentSlide}
+                      initial={{ opacity: 0, x: 20 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      exit={{ opacity: 0, x: -20 }}
+                      transition={{ duration: 0.3 }}
+                      className="flex flex-col items-center gap-6 w-full"
+                    >
+                      <div className="w-20 h-20 rounded-2xl bg-primary/20 flex items-center justify-center border border-primary/30">
+                        {carouselSlides[currentSlide].icon}
+                      </div>
+                      <div className="text-center">
+                        <h3 className="text-2xl font-bold text-white mb-2">{carouselSlides[currentSlide].title}</h3>
+                        <p className="text-white/60 text-sm max-w-xs mx-auto">{carouselSlides[currentSlide].description}</p>
+                      </div>
+                    </motion.div>
+                  </AnimatePresence>
+
+                  <div className="flex gap-2 mt-2">
+                    {carouselSlides.map((_, idx) => (
+                      <button
+                        key={idx}
+                        onClick={() => setCurrentSlide(idx)}
+                        className={`h-1.5 rounded-full transition-all duration-300 ${
+                          currentSlide === idx ? 'w-16 bg-primary' : 'w-8 bg-white/20 hover:bg-white/40'
+                        }`}
+                      />
+                    ))}
+                  </div>
                 </div>
-                <div className="text-center">
-                  <h3 className="text-2xl font-bold text-white mb-2">Secure Investigation Hub</h3>
-                  <p className="text-white/60 text-sm max-w-xs">Real-time digital forensics and case management for modern law enforcement.</p>
-                </div>
-                <div className="flex gap-2">
-                  <div className="h-1.5 w-16 bg-primary rounded-full" />
-                  <div className="h-1.5 w-8 bg-white/20 rounded-full" />
-                  <div className="h-1.5 w-8 bg-white/20 rounded-full" />
-                </div>
-              </div>
-            </LiquidGlassCard>
+              </LiquidGlassCard>
+
+              <Button 
+                variant="ghost" 
+                size="icon" 
+                className="absolute -right-12 z-30 text-white/50 hover:text-white hover:bg-white/10 hidden md:flex"
+                onClick={nextSlide}
+              >
+                <ChevronRight className="w-8 h-8" />
+              </Button>
+            </div>
           </div>
         </motion.div>
       </section>

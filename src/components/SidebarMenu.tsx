@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { LiquidGlassCard } from '@/components/ui/liquid-glass';
 import { cn } from '@/lib/utils';
 import { 
@@ -10,7 +10,10 @@ import {
   Settings, 
   Home,
   Activity,
-  BarChart2
+  BarChart2,
+  ChevronLeft,
+  ChevronRight,
+  Menu
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
@@ -20,9 +23,11 @@ import { LogOut } from 'lucide-react';
 
 interface SidebarMenuProps {
   className?: string;
+  isCollapsed?: boolean;
+  onToggleCollapse?: () => void;
 }
 
-const SidebarMenu: React.FC<SidebarMenuProps> = ({ className }) => {
+const SidebarMenu: React.FC<SidebarMenuProps> = ({ className, isCollapsed = false, onToggleCollapse }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const { profile, user } = useAuth();
@@ -55,8 +60,9 @@ const SidebarMenu: React.FC<SidebarMenuProps> = ({ className }) => {
 
   const menuItems = user ? [
     { id: 'home', label: 'Home', icon: Home, path: '/' },
-    { id: 'awareness', label: 'Awareness', icon: Shield, path: '/awareness' },
     { id: 'dashboard', label: 'Dashboard', icon: Activity, path: '/dashboard' },
+    { id: 'awareness', label: 'Awareness', icon: Shield, path: '/awareness' },
+    { id: 'settings', label: 'Settings', icon: Settings, path: '/settings' },
   ] : [
     { id: 'home', label: 'Home', icon: Home, path: '/' },
     { id: 'awareness', label: 'Awareness', icon: Shield, path: '/awareness' },
@@ -65,7 +71,8 @@ const SidebarMenu: React.FC<SidebarMenuProps> = ({ className }) => {
   return (
     <div
       className={cn(
-        'flex w-full h-full transition-all duration-700 relative overflow-hidden',
+        'flex h-full transition-all duration-300 relative overflow-hidden',
+        isCollapsed ? 'w-[80px]' : 'w-full',
         className
       )}
     >
@@ -77,13 +84,27 @@ const SidebarMenu: React.FC<SidebarMenuProps> = ({ className }) => {
         }}
       />
 
-      <div className="p-8 w-full relative z-10 flex flex-col">
-        <div className="flex items-center gap-3 mb-12 px-2">
-          <div className="w-10 h-10 rounded-xl bg-primary/20 flex items-center justify-center backdrop-blur-md border border-primary/30">
-            <Shield className="w-6 h-6 text-primary" />
+      <div className={cn("p-6 w-full relative z-10 flex flex-col", isCollapsed ? "items-center px-2" : "")}>
+        <div className={cn("flex items-center mb-12", isCollapsed ? "justify-center" : "gap-3 px-2 justify-between")}>
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-primary/20 flex items-center justify-center backdrop-blur-md border border-primary/30 shrink-0">
+              <Shield className="w-6 h-6 text-primary" />
+            </div>
+            {!isCollapsed && <span className="text-xl font-bold text-white tracking-tight truncate">CyberGuard</span>}
           </div>
-          <span className="text-xl font-bold text-white tracking-tight">CyberGuard</span>
+          
+          {onToggleCollapse && !isCollapsed && (
+            <button onClick={onToggleCollapse} className="text-white/50 hover:text-white transition-colors">
+              <ChevronLeft className="w-5 h-5" />
+            </button>
+          )}
         </div>
+
+        {onToggleCollapse && isCollapsed && (
+          <button onClick={onToggleCollapse} className="mb-8 text-white/50 hover:text-white transition-colors">
+            <Menu className="w-6 h-6" />
+          </button>
+        )}
 
         <nav className="space-y-2 w-full relative z-30 flex-1">
           {menuItems.map((item) => {
@@ -93,40 +114,48 @@ const SidebarMenu: React.FC<SidebarMenuProps> = ({ className }) => {
               <button
                 key={item.id}
                 onClick={() => navigate(item.path)}
+                title={isCollapsed ? item.label : undefined}
                 className={cn(
-                  "w-full flex items-center gap-3 px-4 py-3.5 rounded-xl font-medium transition-all duration-200 group",
+                  "w-full flex items-center rounded-xl font-medium transition-all duration-200 group",
+                  isCollapsed ? "justify-center p-3" : "gap-3 px-4 py-3.5",
                   isActive 
                     ? "bg-primary text-white shadow-lg shadow-primary/20" 
                     : "text-white/50 hover:bg-white/5 hover:text-white"
                 )}
               >
                 <Icon className={cn(
-                  "w-5 h-5 transition-transform duration-200",
+                  "w-5 h-5 transition-transform duration-200 shrink-0",
                   isActive ? "scale-110" : "group-hover:scale-110"
                 )} />
-                <span className="text-sm">{item.label}</span>
+                {!isCollapsed && <span className="text-sm truncate">{item.label}</span>}
               </button>
             );
           })}
         </nav>
 
         {profile && (
-          <div className="mt-auto pt-8 border-t border-white/5 space-y-5">
-            <div className="flex items-center gap-3 px-2">
+          <div className={cn("mt-auto pt-8 border-t border-white/5", isCollapsed ? "space-y-4" : "space-y-5")}>
+            <div className={cn("flex items-center", isCollapsed ? "justify-center" : "gap-3 px-2")}>
               <div className="w-10 h-10 rounded-full bg-primary/20 border border-primary/30 flex items-center justify-center text-xs font-bold text-primary shrink-0">
                 {profile.displayName?.split(' ').map(n => n[0]).join('').toUpperCase() || 'U'}
               </div>
-              <div className="flex flex-col min-w-0">
-                <span className="text-sm font-bold text-white truncate">{profile.displayName}</span>
-                <span className="text-[10px] text-white/40 uppercase tracking-wider font-bold">{profile.role}</span>
-              </div>
+              {!isCollapsed && (
+                <div className="flex flex-col min-w-0">
+                  <span className="text-sm font-bold text-white truncate">{profile.displayName}</span>
+                  <span className="text-[10px] text-white/40 uppercase tracking-wider font-bold">{profile.role}</span>
+                </div>
+              )}
             </div>
             <button
               onClick={handleLogout}
-              className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-white/40 hover:bg-red-500/10 hover:text-red-400 transition-all text-xs font-bold group border border-transparent hover:border-red-500/20"
+              title={isCollapsed ? "Sign Out" : undefined}
+              className={cn(
+                "w-full flex items-center rounded-xl text-white/40 hover:bg-red-500/10 hover:text-red-400 transition-all text-xs font-bold group border border-transparent hover:border-red-500/20",
+                isCollapsed ? "justify-center p-3" : "gap-3 px-4 py-3"
+              )}
             >
-              <LogOut className="w-4 h-4 group-hover:scale-110 transition-transform" />
-              Sign Out
+              <LogOut className="w-4 h-4 group-hover:scale-110 transition-transform shrink-0" />
+              {!isCollapsed && <span>Sign Out</span>}
             </button>
           </div>
         )}
