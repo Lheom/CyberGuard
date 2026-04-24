@@ -45,15 +45,17 @@ service cloud.firestore {
     }
 
     function hasRole(role) {
-      return isAuthenticated() && getUserData().role == role;
+      return isAuthenticated() && 
+             exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == role;
     }
 
     function isAdmin() {
       return hasRole('admin') || (
         request.auth.token.email_verified == true && (
-          request.auth.token.email == "LeoMeehal@gmail.com" ||
-          request.auth.token.email == "mchowdhurywork@gmail.com" ||
-          request.auth.token.email == "msakib203042@bscse.uiu.ac.bd"
+          request.auth.token.email.lower() == "leomeehal@gmail.com" ||
+          request.auth.token.email.lower() == "mchowdhurywork@gmail.com" ||
+          request.auth.token.email.lower() == "msakib203042@bscse.uiu.ac.bd"
         )
       );
     }

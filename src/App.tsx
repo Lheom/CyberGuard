@@ -29,7 +29,7 @@ function AppRoutes() {
   return (
     <Layout>
       <Routes>
-        <Route path="/" element={user ? <Navigate to="/dashboard" /> : <LandingPage />} />
+        <Route path="/" element={<LandingPage />} />
         <Route path="/dashboard" element={user ? <Dashboard /> : <Navigate to="/" />} />
         <Route path="/case/:id" element={user ? <CaseDetails /> : <Navigate to="/" />} />
         <Route path="/awareness" element={<AwarenessPortal />} />

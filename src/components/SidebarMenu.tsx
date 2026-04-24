@@ -59,6 +59,7 @@ const SidebarMenu: React.FC<SidebarMenuProps> = ({ className, isCollapsed = fals
   };
 
   const menuItems = user ? [
+    { id: 'home', label: 'Home', icon: Home, path: '/' },
     { id: 'dashboard', label: 'Dashboard', icon: Activity, path: '/dashboard' },
     { id: 'awareness', label: 'Awareness', icon: Shield, path: '/awareness' },
     { id: 'settings', label: 'Settings', icon: Settings, path: '/settings' },
@@ -85,7 +86,7 @@ const SidebarMenu: React.FC<SidebarMenuProps> = ({ className, isCollapsed = fals
 
       <div className={cn("p-6 w-full relative z-10 flex flex-col", isCollapsed ? "items-center px-2" : "")}>
         <div className={cn("flex items-center mb-12", isCollapsed ? "justify-center" : "gap-3 px-2 justify-between")}>
-          <button onClick={() => navigate(user ? '/dashboard' : '/')} className="flex items-center gap-3 hover:opacity-80 transition-opacity">
+          <button onClick={() => navigate('/')} className="flex items-center gap-3 hover:opacity-80 transition-opacity">
             <div className="w-10 h-10 rounded-xl bg-primary/20 flex items-center justify-center backdrop-blur-md border border-primary/30 shrink-0">
               <Shield className="w-6 h-6 text-primary" />
             </div>

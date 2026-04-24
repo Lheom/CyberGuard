@@ -41,7 +41,7 @@ const Footer: React.FC = () => {
           <div>
             <h4 className="font-bold mb-6 text-white">Quick Links</h4>
             <ul className="space-y-4 text-white/50 text-sm">
-              <li><Link to={user ? "/dashboard" : "/"} className="hover:text-primary transition-colors">Home</Link></li>
+              <li><Link to="/" className="hover:text-primary transition-colors">Home</Link></li>
               <li><Link to="/dashboard" className="hover:text-primary transition-colors">Dashboard</Link></li>
               <li><Link to="/dashboard?new_case=true" className="hover:text-primary transition-colors">Report Crime</Link></li>
               <li><Link to="/dashboard" className="hover:text-primary transition-colors">Track Status</Link></li>
