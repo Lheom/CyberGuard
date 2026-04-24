@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { db } from '../firebase';
+import { db, storage } from '../firebase';
 import { collection, query, where, onSnapshot, orderBy, addDoc, serverTimestamp, updateDoc, doc, increment, setDoc } from 'firebase/firestore';
+import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { Case, CaseStatus, UserProfile } from '../types';
 import { handleFirestoreError, OperationType } from '../lib/firestore-errors';
 import { Button } from '@/components/ui/button';
@@ -48,6 +49,10 @@ const Dashboard: React.FC = () => {
     description: '',
     type: 'Financial Fraud',
   });
+  const [evidenceFiles, setEvidenceFiles] = useState<File[]>([]);
+  const [evidenceLink, setEvidenceLink] = useState('');
+  const [isUploading, setIsUploading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysis, setAnalysis] = useState<string | null>(null);
 
@@ -121,9 +126,34 @@ const Dashboard: React.FC = () => {
   const handleCreateCase = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!profile) return;
+    setIsUploading(true);
 
     try {
       const trackingId = `DF-${Math.random().toString(36).substring(2, 9).toUpperCase()}`;
+      
+      let finalEvidenceUrls: string[] = [];
+      if (evidenceLink) {
+        finalEvidenceUrls.push(evidenceLink);
+      }
+
+      // Upload files
+      for (const file of evidenceFiles) {
+        if (file.size > 50 * 1024 * 1024) {
+          toast.error(`File ${file.name} is too large. Max size is 50MB.`);
+          continue;
+        }
+        
+        const fileRef = ref(storage, `evidence/${profile.uid}/${trackingId}/${file.name}`);
+        try {
+          await uploadBytes(fileRef, file);
+          const url = await getDownloadURL(fileRef);
+          finalEvidenceUrls.push(url);
+        } catch (uploadError) {
+          console.error("File upload failed:", uploadError);
+          toast.error(`Failed to upload ${file.name}`);
+        }
+      }
+
       const caseData = {
         title: newCase.title,
         description: newCase.description,
@@ -131,6 +161,7 @@ const Dashboard: React.FC = () => {
         reporterUid: profile.uid,
         status: 'pending' as CaseStatus,
         trackingId,
+        evidenceUrls: finalEvidenceUrls,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       };
@@ -140,6 +171,7 @@ const Dashboard: React.FC = () => {
         docRef = await addDoc(collection(db, 'cases'), caseData);
       } catch (error) {
         handleFirestoreError(error, OperationType.CREATE, 'cases');
+        setIsUploading(false);
         return;
       }
       
@@ -154,6 +186,7 @@ const Dashboard: React.FC = () => {
         });
       } catch (error) {
         handleFirestoreError(error, OperationType.CREATE, `cases/${docRef.id}/auditLogs`);
+        setIsUploading(false);
         return;
       }
 
@@ -174,10 +207,14 @@ const Dashboard: React.FC = () => {
       toast.success(`Case reported successfully! Tracking ID: ${trackingId}`);
       setIsNewCaseModalOpen(false);
       setNewCase({ title: '', description: '', type: 'Financial Fraud' });
+      setEvidenceFiles([]);
+      setEvidenceLink('');
       setAnalysis(null);
     } catch (error) {
       console.error("Error creating case:", error);
       toast.error("Failed to report case.");
+    } finally {
+      setIsUploading(false);
     }
   };
 
@@ -541,6 +578,45 @@ const Dashboard: React.FC = () => {
                     onChange={e => setNewCase({...newCase, description: e.target.value})}
                   />
                 </div>
+                
+                <div className="space-y-3 pt-4 border-t border-white/5">
+                  <div className="flex items-center gap-2">
+                    <Label className="text-white/70 font-bold">Add Your Evidence (Optional)</Label>
+                    <Badge variant="outline" className="bg-white/5 text-xs">PDF, Video, Docs, etc.</Badge>
+                  </div>
+                  
+                  <div className="grid gap-4 mt-2">
+                    <div className="space-y-2">
+                      <Label htmlFor="evidenceFiles" className="text-white/50 text-xs">Upload Files (Max 50MB per file)</Label>
+                      <Input 
+                        id="evidenceFiles" 
+                        type="file" 
+                        multiple 
+                        ref={fileInputRef}
+                        className="h-10 bg-white/5 border-white/10 text-white file:text-white file:border-0 file:bg-white/10 file:rounded-md file:mr-4 file:px-3 file:py-1 hover:file:bg-white/20"
+                        onChange={(e) => {
+                          if (e.target.files) {
+                            setEvidenceFiles(Array.from(e.target.files));
+                          }
+                        }}
+                      />
+                      {evidenceFiles.length > 0 && (
+                        <p className="text-xs text-primary">{evidenceFiles.length} file(s) selected.</p>
+                      )}
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label htmlFor="evidenceLink" className="text-white/50 text-xs">Google Drive Link or External URL</Label>
+                      <Input 
+                        id="evidenceLink" 
+                        placeholder="https://drive.google.com/..." 
+                        className="h-10 bg-white/5 border-white/10 text-white placeholder:text-white/20"
+                        value={evidenceLink}
+                        onChange={e => setEvidenceLink(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                </div>
               </form>
 
               {analysis && (
@@ -578,8 +654,20 @@ const Dashboard: React.FC = () => {
                     </div>
                   )}
                 </Button>
-                <Button type="submit" form="new-case-form" className="h-12 px-8 font-bold shadow-lg shadow-primary/20">
-                  Submit Forensic Report
+                <Button 
+                  type="submit" 
+                  form="new-case-form" 
+                  disabled={isUploading}
+                  className="h-12 px-8 font-bold shadow-lg shadow-primary/20"
+                >
+                  {isUploading ? (
+                    <div className="flex items-center gap-2">
+                      <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                      Uploading & Submitting...
+                    </div>
+                  ) : (
+                    'Submit Forensic Report'
+                  )}
                 </Button>
               </div>
             </div>
