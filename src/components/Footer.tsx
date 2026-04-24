@@ -1,8 +1,11 @@
 import React from 'react';
 import { Shield, Mail, Phone, MapPin, Facebook, Twitter, Linkedin, Github } from 'lucide-react';
 import { Separator } from '@/components/ui/separator';
+import { Link } from 'react-router-dom';
+import { useAuth } from '../contexts/AuthContext';
 
 const Footer: React.FC = () => {
+  const { user } = useAuth();
   return (
     <footer className="bg-black/20 border-t border-white/5 pt-16 pb-8">
       <div className="container mx-auto px-4">
@@ -38,11 +41,11 @@ const Footer: React.FC = () => {
           <div>
             <h4 className="font-bold mb-6 text-white">Quick Links</h4>
             <ul className="space-y-4 text-white/50 text-sm">
-              <li><a href="/" className="hover:text-primary transition-colors">Home</a></li>
-              <li><a href="/dashboard" className="hover:text-primary transition-colors">Dashboard</a></li>
-              <li><a href="#" className="hover:text-primary transition-colors">Report Crime</a></li>
-              <li><a href="#" className="hover:text-primary transition-colors">Track Status</a></li>
-              <li><a href="/awareness" className="hover:text-primary transition-colors">Awareness Portal</a></li>
+              <li><Link to={user ? "/dashboard" : "/"} className="hover:text-primary transition-colors">Home</Link></li>
+              <li><Link to="/dashboard" className="hover:text-primary transition-colors">Dashboard</Link></li>
+              <li><Link to="/dashboard?new_case=true" className="hover:text-primary transition-colors">Report Crime</Link></li>
+              <li><Link to="/dashboard" className="hover:text-primary transition-colors">Track Status</Link></li>
+              <li><Link to="/awareness" className="hover:text-primary transition-colors">Awareness Portal</Link></li>
             </ul>
           </div>
 
