@@ -10,6 +10,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuGroup,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -55,12 +56,14 @@ const Navbar: React.FC = () => {
                   </Avatar>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent className="w-56" align="end">
-                  <DropdownMenuLabel className="font-normal">
-                    <div className="flex flex-col space-y-1">
-                      <p className="text-sm font-medium leading-none">{profile?.displayName}</p>
-                      <p className="text-xs leading-none text-muted-foreground">{profile?.email}</p>
-                    </div>
-                  </DropdownMenuLabel>
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel className="font-normal">
+                      <div className="flex flex-col space-y-1">
+                        <p className="text-sm font-medium leading-none">{profile?.displayName}</p>
+                        <p className="text-xs leading-none text-muted-foreground">{profile?.email}</p>
+                      </div>
+                    </DropdownMenuLabel>
+                  </DropdownMenuGroup>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onClick={() => navigate('/dashboard')}>
                     <UserIcon className="mr-2 h-4 w-4" />
@@ -78,11 +81,11 @@ const Navbar: React.FC = () => {
             <div className="flex items-center gap-2">
               <AuthModal 
                 defaultMode="login"
-                trigger={<Button variant="ghost" size="sm">Sign In</Button>}
+                trigger={<Button variant="ghost" size="sm">Log In</Button>}
               />
               <AuthModal 
                 defaultMode="signup"
-                trigger={<Button size="sm">Get Started</Button>}
+                trigger={<Button size="sm">Create an Account</Button>}
               />
             </div>
           )}
