@@ -49,7 +49,13 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return hasRole('admin') || (request.auth.token.email == "LeoMeehal@gmail.com" && request.auth.token.email_verified == true);
+      return hasRole('admin') || (
+        request.auth.token.email_verified == true && (
+          request.auth.token.email == "LeoMeehal@gmail.com" ||
+          request.auth.token.email == "mchowdhurywork@gmail.com" ||
+          request.auth.token.email == "msakib203042@bscse.uiu.ac.bd"
+        )
+      );
     }
 
     function isInvestigator() {
