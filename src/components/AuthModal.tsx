@@ -51,14 +51,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({ trigger, defaultMode = 'lo
           return;
         }
 
+        const isAdminUser = [
+          'LeoMeehal@gmail.com',
+          'mchowdhurywork@gmail.com',
+          'msakib203042@bscse.uiu.ac.bd'
+        ].includes(user.email || '');
+
         // Create new profile
         const newProfile: UserProfile = {
           uid: user.uid,
           email: user.email || '',
           displayName: user.displayName || 'Anonymous',
-          role: user.email === 'LeoMeehal@gmail.com' ? 'admin' : role,
+          role: isAdminUser ? 'admin' : role,
           createdAt: new Date().toISOString(),
-          ...(role === 'investigator' && user.email !== 'LeoMeehal@gmail.com' && {
+          ...(role === 'investigator' && !isAdminUser && {
             agency,
             idProofUrl: idProof,
             isVerified: false
@@ -69,8 +75,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({ trigger, defaultMode = 'lo
         toast.success(`Welcome to CyberGuard, ${newProfile.displayName}!`);
       } else {
         const existingProfile = userDoc.data() as UserProfile;
+        
+        const isAdminUser = [
+          'LeoMeehal@gmail.com',
+          'mchowdhurywork@gmail.com',
+          'msakib203042@bscse.uiu.ac.bd'
+        ].includes(user.email || '');
+
         // Auto-upgrade to admin if email matches and not already admin
-        if (user.email === 'LeoMeehal@gmail.com' && existingProfile.role !== 'admin') {
+        if (isAdminUser && existingProfile.role !== 'admin') {
           await setDoc(doc(db, 'users', user.uid), { ...existingProfile, role: 'admin' }, { merge: true });
         }
         
@@ -81,7 +94,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({ trigger, defaultMode = 'lo
       }
     } catch (error: any) {
       console.error('Auth error:', error);
-      toast.error(error.message || "Authentication failed");
+      if (error.code === 'auth/popup-blocked') {
+        toast.error("Popup blocked. Please allow popups for this site, or try logging in from the main window instead of Incognito/Iframe.");
+      } else if (error.code === 'auth/unauthorized-domain') {
+        toast.error("Unauthorized domain. Please add this domain to Firebase Console -> Authentication -> Settings -> Authorized Domains.");
+      } else {
+        toast.error(error.message || "Authentication failed");
+      }
     } finally {
       setIsLoading(false);
     }
