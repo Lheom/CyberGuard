@@ -86,12 +86,12 @@ const SidebarMenu: React.FC<SidebarMenuProps> = ({ className, isCollapsed = fals
 
       <div className={cn("p-6 w-full relative z-10 flex flex-col", isCollapsed ? "items-center px-2" : "")}>
         <div className={cn("flex items-center mb-12", isCollapsed ? "justify-center" : "gap-3 px-2 justify-between")}>
-          <div className="flex items-center gap-3">
+          <button onClick={() => navigate('/')} className="flex items-center gap-3 hover:opacity-80 transition-opacity">
             <div className="w-10 h-10 rounded-xl bg-primary/20 flex items-center justify-center backdrop-blur-md border border-primary/30 shrink-0">
               <Shield className="w-6 h-6 text-primary" />
             </div>
             {!isCollapsed && <span className="text-xl font-bold text-white tracking-tight truncate">CyberGuard</span>}
-          </div>
+          </button>
           
           {onToggleCollapse && !isCollapsed && (
             <button onClick={onToggleCollapse} className="text-white/50 hover:text-white transition-colors">
@@ -107,6 +107,24 @@ const SidebarMenu: React.FC<SidebarMenuProps> = ({ className, isCollapsed = fals
         )}
 
         <nav className="space-y-2 w-full relative z-30 flex-1">
+          {profile && profile.role === 'citizen' && (
+            <div className="mb-6">
+              <button
+                onClick={() => navigate('/dashboard?new_case=true')}
+                title={isCollapsed ? "Report New Case" : undefined}
+                className={cn(
+                  "w-full flex items-center justify-center font-bold text-white bg-primary transition-all duration-200 shadow-[0_0_0_0_rgba(14,165,160,0)] hover:shadow-[0_0_0_4px_rgba(14,165,160,0.2)] active:scale-[0.97]",
+                  isCollapsed ? "p-3 rounded-xl" : "gap-2 px-4 py-3 rounded-xl"
+                )}
+              >
+                <div className={cn("flex items-center justify-center", isCollapsed ? "" : "w-5 h-5")}>
+                  <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+                </div>
+                {!isCollapsed && <span>Report Active Case</span>}
+              </button>
+            </div>
+          )}
+
           {menuItems.map((item) => {
             const isActive = location.pathname === item.path || (item.id === 'home' && location.pathname === '/');
             const Icon = item.icon;
@@ -116,11 +134,11 @@ const SidebarMenu: React.FC<SidebarMenuProps> = ({ className, isCollapsed = fals
                 onClick={() => navigate(item.path)}
                 title={isCollapsed ? item.label : undefined}
                 className={cn(
-                  "w-full flex items-center rounded-xl font-medium transition-all duration-200 group",
-                  isCollapsed ? "justify-center p-3" : "gap-3 px-4 py-3.5",
+                  "w-full flex items-center font-medium transition-all duration-200 group relative",
+                  isCollapsed ? "justify-center p-3 rounded-xl" : "gap-3 px-4 py-3.5 rounded-r-xl",
                   isActive 
-                    ? "bg-primary text-white shadow-lg shadow-primary/20" 
-                    : "text-white/50 hover:bg-white/5 hover:text-white"
+                    ? "bg-primary/10 text-primary border-l-4 border-primary rounded-l-none" 
+                    : "text-sub hover:bg-white/5 hover:text-foreground rounded-xl"
                 )}
               >
                 <Icon className={cn(
@@ -135,7 +153,10 @@ const SidebarMenu: React.FC<SidebarMenuProps> = ({ className, isCollapsed = fals
 
         {profile && (
           <div className={cn("mt-auto pt-8 border-t border-white/5", isCollapsed ? "space-y-4" : "space-y-5")}>
-            <div className={cn("flex items-center", isCollapsed ? "justify-center" : "gap-3 px-2")}>
+            <button 
+              onClick={() => navigate('/dashboard')}
+              className={cn("flex items-center hover:bg-white/5 rounded-xl transition-colors text-left", isCollapsed ? "justify-center p-2" : "gap-3 px-2 py-2")}
+            >
               <div className="w-10 h-10 rounded-full bg-primary/20 border border-primary/30 flex items-center justify-center text-xs font-bold text-primary shrink-0">
                 {profile.displayName?.split(' ').map(n => n[0]).join('').toUpperCase() || 'U'}
               </div>
@@ -145,7 +166,7 @@ const SidebarMenu: React.FC<SidebarMenuProps> = ({ className, isCollapsed = fals
                   <span className="text-[10px] text-white/40 uppercase tracking-wider font-bold">{profile.role}</span>
                 </div>
               )}
-            </div>
+            </button>
             <button
               onClick={handleLogout}
               title={isCollapsed ? "Sign Out" : undefined}
