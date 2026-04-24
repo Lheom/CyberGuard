@@ -1,26 +1,37 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { db } from '../firebase';
+import { db, auth } from '../firebase';
 import { doc, updateDoc } from 'firebase/firestore';
+import { updatePassword, EmailAuthProvider, reauthenticateWithCredential } from 'firebase/auth';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 import { LiquidGlassCard } from '@/components/ui/liquid-glass';
 import { toast } from 'sonner';
-import { User, Building2, FileCheck, Shield, Save } from 'lucide-react';
+import { User, Building2, FileCheck, Shield, Save, Lock, Smartphone, KeyRound } from 'lucide-react';
 
 const Settings: React.FC = () => {
   const { profile, user } = useAuth();
   const [displayName, setDisplayName] = useState('');
   const [agency, setAgency] = useState('');
   const [idProofUrl, setIdProofUrl] = useState('');
+  const [phoneNumber, setPhoneNumber] = useState('');
+  const [is2FAEnabled, setIs2FAEnabled] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  
+  // Password change state
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
 
   useEffect(() => {
     if (profile) {
       setDisplayName(profile.displayName || '');
       setAgency(profile.agency || '');
       setIdProofUrl(profile.idProofUrl || '');
+      setPhoneNumber(profile.phoneNumber || '');
+      setIs2FAEnabled(profile.is2FAEnabled || false);
     }
   }, [profile]);
 
@@ -32,6 +43,8 @@ const Settings: React.FC = () => {
     try {
       const updateData: any = {
         displayName: displayName.trim(),
+        phoneNumber: phoneNumber.trim(),
+        is2FAEnabled: is2FAEnabled,
       };
 
       if (profile.role === 'investigator') {
@@ -49,10 +62,44 @@ const Settings: React.FC = () => {
     }
   };
 
+  const handlePasswordChange = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user || user.providerData.some(p => p.providerId === 'google.com')) {
+      toast.error('Password change is not available for Google Sign-In users.');
+      return;
+    }
+
+    if (!currentPassword || !newPassword) {
+      toast.error('Please enter both current and new passwords.');
+      return;
+    }
+
+    setIsChangingPassword(true);
+    try {
+      const credential = EmailAuthProvider.credential(user.email!, currentPassword);
+      await reauthenticateWithCredential(user, credential);
+      await updatePassword(user, newPassword);
+      toast.success('Password updated successfully');
+      setCurrentPassword('');
+      setNewPassword('');
+    } catch (error: any) {
+      console.error('Error changing password:', error);
+      if (error.code === 'auth/invalid-credential') {
+        toast.error('Incorrect current password.');
+      } else {
+        toast.error('Failed to update password');
+      }
+    } finally {
+      setIsChangingPassword(false);
+    }
+  };
+
   if (!profile) return null;
 
+  const isGoogleUser = user?.providerData.some(p => p.providerId === 'google.com');
+
   return (
-    <div className="max-w-3xl mx-auto space-y-8">
+    <div className="max-w-3xl mx-auto space-y-8 pb-12">
       <div>
         <h1 className="text-3xl font-bold tracking-tight text-white">Settings</h1>
         <p className="text-white/60">Manage your account settings and personal information.</p>
@@ -87,6 +134,20 @@ const Settings: React.FC = () => {
                 required
               />
             </div>
+            
+            <div className="grid gap-2">
+              <Label htmlFor="phoneNumber" className="text-white">Mobile Number (For Verification)</Label>
+              <div className="relative">
+                <Smartphone className="absolute left-3 top-3 w-4 h-4 text-white/40" />
+                <Input 
+                  id="phoneNumber" 
+                  value={phoneNumber} 
+                  onChange={(e) => setPhoneNumber(e.target.value)}
+                  placeholder="+1 (555) 000-0000"
+                  className="pl-10 bg-white/5 border-white/10 text-white"
+                />
+              </div>
+            </div>
 
             <div className="grid gap-2">
               <Label className="text-white/70">Account Role</Label>
@@ -99,6 +160,24 @@ const Settings: React.FC = () => {
                   </span>
                 )}
               </div>
+            </div>
+          </div>
+
+          <div className="space-y-4 pt-6">
+            <div className="flex items-center gap-2 pb-2 border-b border-white/10">
+              <KeyRound className="w-5 h-5 text-primary" />
+              <h2 className="text-xl font-bold text-white">Security & 2FA</h2>
+            </div>
+            
+            <div className="flex items-center justify-between p-4 rounded-xl border border-white/10 bg-white/5">
+              <div className="space-y-0.5">
+                <Label className="text-white text-base">Two-Factor Authentication (2FA)</Label>
+                <p className="text-xs text-white/50">Add an extra layer of security to your account.</p>
+              </div>
+              <Switch 
+                checked={is2FAEnabled} 
+                onCheckedChange={setIs2FAEnabled} 
+              />
             </div>
           </div>
 
@@ -139,11 +218,56 @@ const Settings: React.FC = () => {
           <div className="pt-6 flex justify-end">
             <Button type="submit" disabled={isSaving} className="gap-2">
               <Save className="w-4 h-4" />
-              {isSaving ? 'Saving...' : 'Save Changes'}
+              {isSaving ? 'Saving...' : 'Save Profile Changes'}
             </Button>
           </div>
         </form>
       </LiquidGlassCard>
+
+      {!isGoogleUser && (
+        <LiquidGlassCard className="p-8 border-white/10 bg-black/40 mt-8">
+          <form onSubmit={handlePasswordChange} className="space-y-6">
+            <div className="space-y-4">
+              <div className="flex items-center gap-2 pb-2 border-b border-white/10">
+                <Lock className="w-5 h-5 text-primary" />
+                <h2 className="text-xl font-bold text-white">Change Password</h2>
+              </div>
+
+              <div className="grid gap-2">
+                <Label htmlFor="currentPassword" className="text-white">Current Password</Label>
+                <Input 
+                  id="currentPassword" 
+                  type="password"
+                  value={currentPassword} 
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="bg-white/5 border-white/10 text-white"
+                  required
+                />
+              </div>
+
+              <div className="grid gap-2">
+                <Label htmlFor="newPassword" className="text-white">New Password</Label>
+                <Input 
+                  id="newPassword" 
+                  type="password"
+                  value={newPassword} 
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="bg-white/5 border-white/10 text-white"
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="pt-2 flex justify-end">
+              <Button type="submit" disabled={isChangingPassword} variant="secondary" className="gap-2">
+                {isChangingPassword ? 'Updating...' : 'Update Password'}
+              </Button>
+            </div>
+          </form>
+        </LiquidGlassCard>
+      )}
     </div>
   );
 };
