@@ -21,13 +21,14 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Plus, Search, FileText, Clock, CheckCircle2, AlertCircle, ShieldAlert, User as UserIcon, Calendar, Info, BookOpen, ArrowRight, ShieldCheck, Shield } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
 import { analyzeCase } from '../services/gemini';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { LiquidGlassCard } from '@/components/ui/liquid-glass';
 import { cn } from '@/lib/utils';
 
+import HeroSlideshow from '../components/HeroSlideshow';
 import SidebarMenu from '../components/SidebarMenu';
 
 const Dashboard: React.FC = () => {
@@ -42,6 +43,16 @@ const Dashboard: React.FC = () => {
   const [investigatorFilter, setInvestigatorFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const navigate = useNavigate();
+  const location = useLocation();
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (params.get('new_case') === 'true') {
+      setIsNewCaseModalOpen(true);
+      // Clean up URL without reloading
+      navigate('/dashboard', { replace: true });
+    }
+  }, [location.search, navigate]);
 
   // New Case Form State
   const [newCase, setNewCase] = useState({
@@ -231,11 +242,12 @@ const Dashboard: React.FC = () => {
 
   const getStatusBadge = (status: CaseStatus) => {
     switch (status) {
-      case 'pending': return <Badge variant="outline" className="bg-yellow-500 text-white border-none px-3 py-1 shadow-sm">Pending</Badge>;
-      case 'assigned': return <Badge variant="outline" className="bg-blue-600 text-white border-none px-3 py-1 shadow-sm">Assigned</Badge>;
-      case 'investigating': return <Badge variant="outline" className="bg-purple-600 text-white border-none px-3 py-1 shadow-sm">Investigating</Badge>;
-      case 'reviewing': return <Badge variant="outline" className="bg-orange-500 text-white border-none px-3 py-1 shadow-sm">Reviewing</Badge>;
-      case 'closed': return <Badge variant="outline" className="bg-green-600 text-white border-none px-3 py-1 shadow-sm">Closed</Badge>;
+      case 'pending': return <span className="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium bg-primary/10 text-primary border border-primary/20">Pending</span>;
+      case 'assigned': return <span className="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium bg-red-500/10 text-red-500 border border-red-500/20">Open</span>; // Reusing assigned as open
+      case 'investigating': return <span className="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium bg-orange-500/10 text-orange-500 border border-orange-500/20">Investigating</span>;
+      case 'reviewing': return <span className="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium bg-orange-500/10 text-orange-500 border border-orange-500/20">Reviewing</span>;
+      case 'closed': return <span className="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium bg-green-500/10 text-green-500 border border-green-500/20">Resolved</span>;
+      default: return <span className="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium bg-primary/10 text-primary border border-primary/20">{status}</span>;
     }
   };
 
@@ -246,47 +258,47 @@ const Dashboard: React.FC = () => {
   };
 
   const CaseTable = ({ data }: { data: Case[] }) => (
-    <LiquidGlassCard className="border-white/5 bg-black/20 overflow-hidden">
+    <LiquidGlassCard className="border-border bg-card overflow-hidden">
       <Table>
-        <TableHeader className="bg-white/5">
-          <TableRow className="hover:bg-transparent border-white/5">
-            <TableHead className="w-[120px] text-white/50 font-medium">Tracking ID</TableHead>
-            <TableHead className="text-white/50 font-medium">Case Title</TableHead>
-            <TableHead className="text-white/50 font-medium">Status</TableHead>
-            <TableHead className="text-white/50 font-medium">Investigator</TableHead>
-            <TableHead className="text-right text-white/50 font-medium">Last Updated</TableHead>
+        <TableHeader className="bg-surface/50">
+          <TableRow className="hover:bg-transparent border-border">
+            <TableHead className="w-[120px] text-xs uppercase tracking-widest text-sub font-semibold">Tracking ID</TableHead>
+            <TableHead className="text-xs uppercase tracking-widest text-sub font-semibold">Case Title</TableHead>
+            <TableHead className="text-xs uppercase tracking-widest text-sub font-semibold">Status</TableHead>
+            <TableHead className="text-xs uppercase tracking-widest text-sub font-semibold">Investigator</TableHead>
+            <TableHead className="text-right text-xs uppercase tracking-widest text-sub font-semibold">Last Updated</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {data.map((c) => (
             <TableRow 
               key={c.id} 
-              className="cursor-pointer hover:bg-white/5 transition-colors duration-200 border-white/5"
+              className="cursor-pointer hover:bg-surface transition-colors duration-200 border-border group"
               onClick={() => navigate(`/case/${c.id}`)}
             >
-              <TableCell className="font-mono text-xs text-primary font-bold">{c.trackingId}</TableCell>
+              <TableCell className="font-mono text-xs text-sub group-hover:text-primary transition-colors">{c.trackingId}</TableCell>
               <TableCell>
                 <div className="flex flex-col">
-                  <span className="font-medium text-white/90">{c.title}</span>
-                  <span className="text-xs text-white/40">{c.category}</span>
+                  <span className="text-sm font-semibold text-foreground">{c.title}</span>
+                  <span className="text-xs text-sub">{c.category}</span>
                 </div>
               </TableCell>
               <TableCell>{getStatusBadge(c.status)}</TableCell>
               <TableCell>
-                <div className="flex items-center gap-2 text-sm text-white/60">
-                  <UserIcon className="w-3 h-3 text-primary/70" />
+                <div className="flex items-center gap-2 text-xs text-sub">
+                  <UserIcon className="w-3 h-3 text-primary" />
                   <span className="truncate max-w-[120px]">
                     {getInvestigatorName(c.assignedInvestigatorUid)}
                   </span>
                 </div>
               </TableCell>
               <TableCell className="text-right">
-                <div className="flex flex-col items-end text-white/60">
+                <div className="flex flex-col items-end text-sub">
                   <div className="flex items-center gap-1 text-xs">
-                    <Calendar className="w-3 h-3 text-primary/70" />
+                    <Calendar className="w-3 h-3 text-primary" />
                     {new Date(c.updatedAt).toLocaleDateString()}
                   </div>
-                  <span className="text-[10px] text-white/30">{new Date(c.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                  <span className="text-[10px] opacity-70">{new Date(c.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                 </div>
               </TableCell>
             </TableRow>
@@ -300,30 +312,32 @@ const Dashboard: React.FC = () => {
     <TooltipProvider>
       <div className="max-w-7xl mx-auto w-full space-y-10 pb-20">
         {/* Header Section */}
-        <header className="flex flex-col md:flex-row md:items-end justify-between gap-6">
+        <header className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-6">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
-              <h1 className="text-4xl font-bold tracking-tight text-white">Dashboard</h1>
-              <Badge variant="secondary" className="bg-primary/10 text-primary border-primary/20 capitalize px-3 py-0.5">
+              <h1 className="text-2xl font-bold tracking-tight text-foreground">Dashboard</h1>
+              <Badge variant="secondary" className="bg-primary/10 text-primary border-primary/20 capitalize px-2 py-0.5 text-[10px]">
                 {profile?.role || 'Citizen'}
               </Badge>
             </div>
-            <p className="text-white/50 text-lg">Welcome back, {profile?.displayName}. Here is your secure overview.</p>
+            <p className="text-sub text-xs">Welcome back, {profile?.displayName}. Here is your secure overview.</p>
           </div>
           
           <div className="flex items-center gap-3">
+            <Button variant="outline" className="h-10 px-4 rounded-xl border-border bg-white/5 hover:bg-white/10 text-foreground transition-all duration-200" onClick={() => navigate('/awareness')}>
+              <BookOpen className="w-4 h-4 mr-2 text-primary" />
+              Awareness
+            </Button>
             {isCitizen && (
-              <Button onClick={() => setIsNewCaseModalOpen(true)} className="h-12 px-6 rounded-xl gap-2 shadow-lg shadow-primary/20">
-                <Plus className="w-5 h-5" />
-                Report New Case
+              <Button onClick={() => setIsNewCaseModalOpen(true)} className="h-10 px-4 rounded-xl gap-2 bg-primary hover:bg-primary-hover text-white shadow-[0_0_0_0_rgba(14,165,160,0)] hover:shadow-[0_0_0_4px_rgba(14,165,160,0.2)] active:scale-[0.97] transition-all duration-200">
+                <Plus className="w-4 h-4" />
+                Report Case
               </Button>
             )}
-            <Button variant="outline" className="h-12 px-6 rounded-xl border-white/10 bg-white/5 hover:bg-white/10 text-white" onClick={() => navigate('/awareness')}>
-              <BookOpen className="w-5 h-5 mr-2" />
-              Awareness Portal
-            </Button>
           </div>
         </header>
+
+        <HeroSlideshow />
 
         {/* Unverified Investigator Warning */}
         {isInvestigator && !profile?.isVerified && (
@@ -385,48 +399,52 @@ const Dashboard: React.FC = () => {
 
         {/* Stats Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          <LiquidGlassCard className="p-6 border-white/5 bg-black/20">
+          <LiquidGlassCard className="p-6 border-white/5 bg-black/20 relative overflow-hidden">
+            <div className="absolute top-0 left-0 right-0 h-[2px] bg-destructive" />
             <div className="flex items-center justify-between mb-4">
-              <div className="p-2 rounded-lg bg-blue-500/10 text-blue-400">
+              <div className="p-2 rounded-lg bg-destructive/10 text-destructive">
                 <FileText className="w-5 h-5" />
               </div>
-              <span className="text-xs font-bold text-white/30 uppercase tracking-wider">Global</span>
+              <span className="text-xs font-bold text-sub uppercase tracking-wider">Active Cases</span>
             </div>
-            <div className="text-3xl font-bold text-white">{totalCaseCount}</div>
-            <p className="text-sm text-white/40 mt-1">Total cases reported</p>
+            <div className="text-3xl font-bold text-foreground">{totalCaseCount}</div>
+            <p className="text-xs text-sub mt-1">Total cases reported</p>
           </LiquidGlassCard>
 
-          <LiquidGlassCard className="p-6 border-white/5 bg-black/20">
+          <LiquidGlassCard className="p-6 border-white/5 bg-black/20 relative overflow-hidden">
+            <div className="absolute top-0 left-0 right-0 h-[2px] bg-warning" />
             <div className="flex items-center justify-between mb-4">
-              <div className="p-2 rounded-lg bg-yellow-500/10 text-yellow-400">
+              <div className="p-2 rounded-lg bg-warning/10 text-warning">
                 <Clock className="w-5 h-5" />
               </div>
-              <span className="text-xs font-bold text-white/30 uppercase tracking-wider">Active</span>
+              <span className="text-xs font-bold text-sub uppercase tracking-wider">Investigating</span>
             </div>
-            <div className="text-3xl font-bold text-white">{totalCaseCount - globalResolvedCount}</div>
-            <p className="text-sm text-white/40 mt-1">System-wide active</p>
+            <div className="text-3xl font-bold text-foreground">{totalCaseCount - globalResolvedCount}</div>
+            <p className="text-xs text-sub mt-1">Under investigation</p>
           </LiquidGlassCard>
 
-          <LiquidGlassCard className="p-6 border-white/5 bg-black/20">
+          <LiquidGlassCard className="p-6 border-white/5 bg-black/20 relative overflow-hidden">
+            <div className="absolute top-0 left-0 right-0 h-[2px] bg-success" />
             <div className="flex items-center justify-between mb-4">
-              <div className="p-2 rounded-lg bg-green-500/10 text-green-400">
+              <div className="p-2 rounded-lg bg-success/10 text-success">
                 <CheckCircle2 className="w-5 h-5" />
               </div>
-              <span className="text-xs font-bold text-white/30 uppercase tracking-wider">Resolved</span>
+              <span className="text-xs font-bold text-sub uppercase tracking-wider">Resolved</span>
             </div>
-            <div className="text-3xl font-bold text-white">{globalResolvedCount}</div>
-            <p className="text-sm text-white/40 mt-1">System-wide resolved</p>
+            <div className="text-3xl font-bold text-foreground">{globalResolvedCount}</div>
+            <p className="text-xs text-sub mt-1">System-wide resolved</p>
           </LiquidGlassCard>
 
-          <LiquidGlassCard className="p-6 border-white/5 bg-black/20">
+          <LiquidGlassCard className="p-6 border-white/5 bg-black/20 relative overflow-hidden">
+            <div className="absolute top-0 left-0 right-0 h-[2px] bg-primary" />
             <div className="flex items-center justify-between mb-4">
               <div className="p-2 rounded-lg bg-primary/10 text-primary">
                 <ShieldCheck className="w-5 h-5" />
               </div>
-              <span className="text-xs font-bold text-white/30 uppercase tracking-wider">Security</span>
+              <span className="text-xs font-bold text-sub uppercase tracking-wider">Avg Resolution</span>
             </div>
-            <div className="text-3xl font-bold text-white">100%</div>
-            <p className="text-sm text-white/40 mt-1">Integrity verified</p>
+            <div className="text-3xl font-bold text-foreground">14 Days</div>
+            <p className="text-xs text-sub mt-1">Average time to close</p>
           </LiquidGlassCard>
         </div>
 
@@ -434,7 +452,7 @@ const Dashboard: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
           <div className="lg:col-span-2 space-y-8">
             <div className="flex items-center justify-between">
-              <h2 className="text-2xl font-bold text-white">Recent Cases</h2>
+              <h2 className="text-sm font-semibold text-foreground tracking-widest uppercase">Recent Cases</h2>
               <div className="flex items-center gap-2">
                 <div className="relative w-64">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-white/30" />
@@ -455,10 +473,10 @@ const Dashboard: React.FC = () => {
                 ))}
               </div>
             ) : filteredCases.length === 0 ? (
-              <div className="text-center py-20 border border-white/5 rounded-[2rem] bg-black/20">
-                <AlertCircle className="w-12 h-12 text-white/10 mx-auto mb-4" />
-                <h3 className="text-xl font-bold text-white/70">No cases found</h3>
-                <p className="text-white/30">Try adjusting your filters or search query.</p>
+              <div className="text-center py-20 border border-border rounded-[2rem] bg-card">
+                <AlertCircle className="w-12 h-12 text-sub mx-auto mb-4" />
+                <h3 className="text-xl font-bold text-foreground">No cases found</h3>
+                <p className="text-sub">Try adjusting your filters or search query.</p>
               </div>
             ) : (
               <CaseTable data={filteredCases.slice(0, 10)} />
@@ -469,8 +487,8 @@ const Dashboard: React.FC = () => {
             {/* Citizen Guidance Section */}
             {isCitizen && (
               <LiquidGlassCard className="p-8 border-primary/20 bg-primary/5">
-                <h3 className="text-xl font-bold text-white mb-6 flex items-center gap-2">
-                  <Info className="w-5 h-5 text-primary" />
+                <h3 className="text-sm font-semibold text-foreground mb-6 uppercase tracking-widest flex items-center gap-2">
+                  <Info className="w-4 h-4 text-primary" />
                   How it works
                 </h3>
                 <div className="space-y-6">
@@ -504,19 +522,19 @@ const Dashboard: React.FC = () => {
             )}
 
             {/* Trending Awareness */}
-            <LiquidGlassCard className="p-8 border-white/5 bg-black/20">
-              <h3 className="text-xl font-bold text-white mb-6 flex items-center gap-2">
-                <ShieldAlert className="w-5 h-5 text-orange-400" />
+            <LiquidGlassCard className="p-8 border-border bg-card">
+              <h3 className="text-sm font-semibold text-foreground mb-6 uppercase tracking-widest flex items-center gap-2">
+                <ShieldAlert className="w-4 h-4 text-warning" />
                 Trending Threats
               </h3>
               <div className="space-y-4">
-                <div className="p-4 rounded-xl bg-white/5 border border-white/5 hover:bg-white/10 transition-colors cursor-pointer" onClick={() => navigate('/awareness')}>
-                  <h4 className="font-bold text-white text-sm mb-1">WhatsApp Job Scams</h4>
-                  <p className="text-white/40 text-xs">New wave of fraudulent job offers targeting students.</p>
+                <div className="p-4 rounded-xl bg-surface border border-border hover:bg-white/5 transition-colors cursor-pointer group" onClick={() => navigate('/awareness')}>
+                  <h4 className="font-semibold text-foreground text-sm mb-1 group-hover:text-primary transition-colors">WhatsApp Job Scams</h4>
+                  <p className="text-sub text-xs leading-relaxed">New wave of fraudulent job offers targeting students.</p>
                 </div>
-                <div className="p-4 rounded-xl bg-white/5 border border-white/5 hover:bg-white/10 transition-colors cursor-pointer" onClick={() => navigate('/awareness')}>
-                  <h4 className="font-bold text-white text-sm mb-1">MFS OTP Theft</h4>
-                  <p className="text-white/40 text-xs">Protect your bKash/Nagad PIN from social engineering.</p>
+                <div className="p-4 rounded-xl bg-surface border border-border hover:bg-white/5 transition-colors cursor-pointer group" onClick={() => navigate('/awareness')}>
+                  <h4 className="font-semibold text-foreground text-sm mb-1 group-hover:text-primary transition-colors">MFS OTP Theft</h4>
+                  <p className="text-sub text-xs leading-relaxed">Protect your bKash/Nagad PIN from social engineering.</p>
                 </div>
               </div>
             </LiquidGlassCard>
