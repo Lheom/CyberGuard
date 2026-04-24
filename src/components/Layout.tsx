@@ -16,14 +16,14 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
 
   return (
-    <div className="min-h-screen bg-background font-sans antialiased flex overflow-x-hidden">
+    <div className="min-h-screen bg-background font-sans antialiased flex overflow-x-clip">
       {/* Sidebar - Hidden on mobile, fixed on desktop */}
       <aside className={cn(
-        "hidden lg:block sticky top-0 h-screen z-40 border-r border-white/5 transition-all duration-300",
+        "hidden lg:block sticky top-0 h-screen z-40 border-r border-white/5 transition-all duration-300 flex-shrink-0",
         isSidebarCollapsed ? "w-[80px]" : "w-[300px]"
       )}>
         <SidebarMenu 
-          className="h-full" 
+          className="h-full overflow-y-auto" 
           isCollapsed={isSidebarCollapsed}
           onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
         />
