@@ -8,6 +8,8 @@ export interface UserProfile {
   agency?: string;
   idProofUrl?: string;
   isVerified?: boolean;
+  phoneNumber?: string;
+  is2FAEnabled?: boolean;
   createdAt: string;
 }
 
