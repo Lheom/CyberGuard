@@ -14,36 +14,37 @@
     --font-heading: var(--font-sans);
     --font-sans: 'Geist Variable', sans-serif;
     --color-sidebar-ring: var(--sidebar-ring);
-    --color-sidebar-border: var(--sidebar-border);
-    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-    --color-sidebar-accent: var(--sidebar-accent);
-    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-    --color-sidebar-primary: var(--sidebar-primary);
-    --color-sidebar-foreground: var(--sidebar-foreground);
-    --color-sidebar: var(--sidebar);
-    --color-chart-5: var(--chart-5);
-    --color-chart-4: var(--chart-4);
-    --color-chart-3: var(--chart-3);
-    --color-chart-2: var(--chart-2);
-    --color-chart-1: var(--chart-1);
-    --color-ring: var(--ring);
-    --color-input: var(--input);
-    --color-border: var(--border);
-    --color-destructive: var(--destructive);
-    --color-accent-foreground: var(--accent-foreground);
-    --color-accent: var(--accent);
-    --color-muted-foreground: var(--muted-foreground);
-    --color-muted: var(--muted);
-    --color-secondary-foreground: var(--secondary-foreground);
-    --color-secondary: var(--secondary);
-    --color-primary-foreground: var(--primary-foreground);
-    --color-primary: var(--primary);
-    --color-popover-foreground: var(--popover-foreground);
-    --color-popover: var(--popover);
-    --color-card-foreground: var(--card-foreground);
-    --color-card: var(--card);
-    --color-foreground: var(--foreground);
-    --color-background: var(--background);
+
+    /* Background and Surfaces */
+    --color-background: #07101F;
+    --color-surface: #0D1A2D;
+    --color-card: #112238;
+    --color-border: #1A2F47;
+    
+    /* Text Variables */
+    --color-foreground: #E8F0FC;
+    --color-sub: #5C7A9A;
+    --color-muted-foreground: #2A4060;
+    
+    /* Brand Colors */
+    --color-primary: #0EA5A0;
+    --color-primary-hover: #13C2BC;
+    --color-success: #22C55E;
+    --color-warning: #F97316;
+    --color-destructive: #EF4444;
+
+    /* Base theme variables mapped to our design system */
+    --color-popover: #0D1A2D;
+    --color-popover-foreground: #E8F0FC;
+    --color-card-foreground: #E8F0FC;
+    --color-muted: #1A2F47;
+    --color-secondary: #0D1A2D;
+    --color-secondary-foreground: #E8F0FC;
+    --color-accent: #112238;
+    --color-accent-foreground: #E8F0FC;
+    --color-input: #1A2F47;
+    --color-ring: #0EA5A0;
+
     --radius-sm: calc(var(--radius) * 0.6);
     --radius-md: calc(var(--radius) * 0.8);
     --radius-lg: var(--radius);
@@ -54,36 +55,35 @@
 }
 
 :root {
-    --background: oklch(0.12 0.015 250); /* Deep Slate/Charcoal */
-    --foreground: oklch(0.95 0.01 250);   /* Soft White */
-    --card: oklch(0.16 0.02 250);       /* Slightly lighter slate */
-    --card-foreground: oklch(0.95 0.01 250);
-    --popover: oklch(0.16 0.02 250);
-    --popover-foreground: oklch(0.95 0.01 250);
-    --primary: oklch(0.65 0.15 210);    /* Professional Cyan/Blue */
-    --primary-foreground: oklch(0.12 0.015 250);
-    --secondary: oklch(0.25 0.03 250);
-    --secondary-foreground: oklch(0.95 0.01 250);
-    --muted: oklch(0.22 0.02 250);
-    --muted-foreground: oklch(0.7 0.02 250);
-    --accent: oklch(0.25 0.03 250);
-    --accent-foreground: oklch(0.95 0.01 250);
-    --destructive: oklch(0.55 0.18 25);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.65 0.15 210);
+    --background: #07101F;
+    --foreground: #E8F0FC;
+    --card: #112238;
+    --card-foreground: #E8F0FC;
+    --popover: #0D1A2D;
+    --popover-foreground: #E8F0FC;
+    --primary: #0EA5A0;
+    --primary-foreground: #E8F0FC;
+    --secondary: #0D1A2D;
+    --secondary-foreground: #E8F0FC;
+    --muted: #1A2F47;
+    --muted-foreground: #2A4060;
+    --accent: #112238;
+    --accent-foreground: #E8F0FC;
+    --destructive: #EF4444;
+    --border: #1A2F47;
+    --input: #1A2F47;
+    --ring: #0EA5A0;
     --radius: 1rem;
 }
 
 .dark {
-    /* Keep dark same as root for now as we want a dark-first experience */
-    --background: oklch(0.12 0.015 250);
-    --foreground: oklch(0.95 0.01 250);
-    --card: oklch(0.16 0.02 250);
-    --card-foreground: oklch(0.95 0.01 250);
-    --primary: oklch(0.65 0.15 210);
-    --primary-foreground: oklch(0.12 0.015 250);
-    --border: oklch(1 0 0 / 10%);
+    --background: #07101F;
+    --foreground: #E8F0FC;
+    --card: #112238;
+    --card-foreground: #E8F0FC;
+    --primary: #0EA5A0;
+    --primary-foreground: #E8F0FC;
+    --border: #1A2F47;
 }
 
 @layer base {
