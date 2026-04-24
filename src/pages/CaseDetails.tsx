@@ -367,8 +367,29 @@ const CaseDetails: React.FC = () => {
               </div>
               <div>
                 <Label className="text-white/50">Description</Label>
-                <p className="leading-relaxed text-white/80">{caseData.description}</p>
+                <p className="leading-relaxed text-white/80 whitespace-pre-wrap">{caseData.description}</p>
               </div>
+              
+              {caseData.evidenceUrls && caseData.evidenceUrls.length > 0 && (
+                <div className="pt-4 border-t border-white/5">
+                  <Label className="text-white/50 mb-2 block">Initial Evidence Attached</Label>
+                  <div className="flex flex-wrap gap-2">
+                    {caseData.evidenceUrls.map((url, i) => (
+                      <a 
+                        key={i} 
+                        href={url} 
+                        target="_blank" 
+                        rel="noreferrer"
+                        className="inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 border border-input bg-background hover:bg-accent hover:text-accent-foreground h-10 px-4 py-2"
+                      >
+                        <ExternalLink className="w-4 h-4 mr-2" />
+                        View Evidence {i + 1}
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <Separator className="bg-white/10" />
               <div className="grid grid-cols-2 gap-4 text-sm">
                 <div>
