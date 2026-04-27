@@ -94,9 +94,13 @@ const Settings: React.FC = () => {
     }
   };
 
-  if (!profile) return null;
+  if (!profile) return (
+    <div className="flex items-center justify-center p-12 text-white">
+       <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+    </div>
+  );
 
-  const isGoogleUser = user?.providerData.some(p => p.providerId === 'google.com');
+  const isGoogleUser = user?.providerData?.some(p => p.providerId === 'google.com');
 
   return (
     <div className="max-w-3xl mx-auto space-y-8 pb-12">
@@ -117,7 +121,7 @@ const Settings: React.FC = () => {
               <Label htmlFor="email" className="text-white/70">Email Address (Cannot be changed)</Label>
               <Input 
                 id="email" 
-                value={profile.email} 
+                value={profile?.email || ''} 
                 disabled 
                 className="bg-white/5 border-white/10 text-white/50 cursor-not-allowed"
               />

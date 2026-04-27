@@ -1,5 +1,5 @@
 import React from 'react';
-import { Shield, Mail, Phone, MapPin, Facebook, Twitter, Linkedin, Github } from 'lucide-react';
+import { Shield, Mail, Phone, Facebook, Twitter, Linkedin, Github } from 'lucide-react';
 import { Separator } from '@/components/ui/separator';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
@@ -53,11 +53,11 @@ const Footer: React.FC = () => {
           <div>
             <h4 className="font-bold mb-6 text-white">Partner Agencies</h4>
             <ul className="space-y-4 text-white/50 text-sm">
-              <li><a href="#" className="hover:text-primary transition-colors">Bangladesh Police (CID)</a></li>
-              <li><a href="#" className="hover:text-primary transition-colors">BTRC</a></li>
-              <li><a href="#" className="hover:text-primary transition-colors">DMP Cyber Crime Unit</a></li>
-              <li><a href="#" className="hover:text-primary transition-colors">ICT Division</a></li>
-              <li><a href="#" className="hover:text-primary transition-colors">Cyber Security Agency</a></li>
+              <li><a href="https://cid.police.gov.bd/" target="_blank" rel="noopener noreferrer" className="hover:text-primary transition-colors">Bangladesh Police (CID)</a></li>
+              <li><a href="http://www.btrc.gov.bd/" target="_blank" rel="noopener noreferrer" className="hover:text-primary transition-colors">BTRC</a></li>
+              <li><a href="https://dmp.gov.bd/" target="_blank" rel="noopener noreferrer" className="hover:text-primary transition-colors">DMP Cyber Crime Unit</a></li>
+              <li><a href="https://ictd.gov.bd/" target="_blank" rel="noopener noreferrer" className="hover:text-primary transition-colors">ICT Division</a></li>
+              <li><a href="https://csa.gov.bd/" target="_blank" rel="noopener noreferrer" className="hover:text-primary transition-colors">Cyber Security Agency</a></li>
             </ul>
           </div>
 
@@ -65,17 +65,13 @@ const Footer: React.FC = () => {
           <div>
             <h4 className="font-bold mb-6 text-white">Contact Us</h4>
             <ul className="space-y-4 text-white/50 text-sm">
-              <li className="flex items-start gap-3">
-                <MapPin className="w-5 h-5 text-primary shrink-0" />
-                <span>Cyber Police Centre, CID HQ, Malibagh, Dhaka-1217, Bangladesh</span>
-              </li>
               <li className="flex items-center gap-3">
                 <Phone className="w-5 h-5 text-primary shrink-0" />
-                <span>+880 1733-331199 (Hotline)</span>
+                <span>+880 (0) 123-456-7890 (Dummy)</span>
               </li>
               <li className="flex items-center gap-3">
                 <Mail className="w-5 h-5 text-primary shrink-0" />
-                <span>support@cyberguard.gov.bd</span>
+                <span>dummy-support@example.com</span>
               </li>
             </ul>
           </div>

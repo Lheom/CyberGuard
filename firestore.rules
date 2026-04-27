@@ -90,8 +90,8 @@ service cloud.firestore {
       allow create: if isAuthenticated() && isOwner(userId) && isValidUser(request.resource.data) && 
                     (request.resource.data.role == 'citizen' || request.resource.data.role == 'investigator' || isAdmin());
       allow update: if isAuthenticated() && (
-        (isOwner(userId) && request.resource.data.role == resource.data.role && request.resource.data.isVerified == resource.data.isVerified) ||
-        isAdmin()
+        isAdmin() ||
+        (isOwner(userId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'phoneNumber', 'is2FAEnabled', 'agency', 'idProofUrl', 'photoURL']))
       );
     }
 
