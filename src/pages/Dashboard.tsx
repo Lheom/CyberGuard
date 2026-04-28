@@ -328,12 +328,10 @@ const Dashboard: React.FC = () => {
               <BookOpen className="w-4 h-4 mr-2 text-primary" />
               Awareness
             </Button>
-            {isCitizen && (
-              <Button onClick={() => setIsNewCaseModalOpen(true)} className="h-10 px-4 rounded-xl gap-2 bg-primary hover:bg-primary-hover text-white shadow-[0_0_0_0_rgba(14,165,160,0)] hover:shadow-[0_0_0_4px_rgba(14,165,160,0.2)] active:scale-[0.97] transition-all duration-200">
-                <Plus className="w-4 h-4" />
-                Report Case
-              </Button>
-            )}
+            <Button onClick={() => setIsNewCaseModalOpen(true)} className="h-10 px-4 rounded-xl gap-2 bg-primary hover:bg-primary-hover text-white shadow-[0_0_0_0_rgba(14,165,160,0)] hover:shadow-[0_0_0_4px_rgba(14,165,160,0.2)] active:scale-[0.97] transition-all duration-200">
+              <Plus className="w-4 h-4" />
+              Report Case
+            </Button>
           </div>
         </header>
 

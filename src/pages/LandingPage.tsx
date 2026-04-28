@@ -19,13 +19,6 @@ const LandingPage: React.FC = () => {
   const { user } = useAuth();
   const [currentSlide, setCurrentSlide] = useState(0);
 
-  // Redirect if already logged in
-  React.useEffect(() => {
-    if (user) {
-      navigate('/dashboard');
-    }
-  }, [user, navigate]);
-
   const carouselSlides = [
     {
       icon: <Shield className="w-12 h-12 text-primary" />,
@@ -108,22 +101,34 @@ const LandingPage: React.FC = () => {
             CyberGuard: A Unified Digital Forensics Case Management System for reporting, evidence management, and investigation tracking.
           </p>
           <div className="flex flex-wrap justify-center gap-4 pt-4">
-            <AuthModal 
-              defaultMode="signup"
-              trigger={
-                <Button size="lg" className="px-8 h-14 text-lg rounded-xl shadow-lg shadow-primary/20">
-                  Report a Cybercrime
-                </Button>
-              } 
-            />
-            <AuthModal 
-              defaultMode="login"
-              trigger={
-                <Button size="lg" variant="outline" className="px-8 h-14 text-lg rounded-xl border-white/10 bg-white/5 hover:bg-white/10 text-white">
-                  Track Complaint
-                </Button>
-              } 
-            />
+            {user ? (
+              <Button size="lg" className="px-8 h-14 text-lg rounded-xl shadow-lg shadow-primary/20" onClick={() => navigate('/dashboard?new_case=true')}>
+                Report a Cybercrime
+              </Button>
+            ) : (
+              <AuthModal 
+                defaultMode="signup"
+                trigger={
+                  <Button size="lg" className="px-8 h-14 text-lg rounded-xl shadow-lg shadow-primary/20">
+                    Report a Cybercrime
+                  </Button>
+                } 
+              />
+            )}
+            {user ? (
+              <Button size="lg" variant="outline" className="px-8 h-14 text-lg rounded-xl border-white/10 bg-white/5 hover:bg-white/10 text-white" onClick={() => navigate('/dashboard')}>
+                Track Complaint
+              </Button>
+            ) : (
+              <AuthModal 
+                defaultMode="login"
+                trigger={
+                  <Button size="lg" variant="outline" className="px-8 h-14 text-lg rounded-xl border-white/10 bg-white/5 hover:bg-white/10 text-white">
+                    Track Complaint
+                  </Button>
+                } 
+              />
+            )}
           </div>
         </motion.div>
 

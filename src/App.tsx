@@ -8,6 +8,7 @@ import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { Toaster } from 'sonner';
 import LandingPage from './pages/LandingPage';
 import Dashboard from './pages/Dashboard';
+import AdminDashboard from './pages/AdminDashboard';
 import CaseDetails from './pages/CaseDetails';
 import AwarenessPortal from './pages/AwarenessPortal';
 import Settings from './pages/Settings';
@@ -16,7 +17,7 @@ import Layout from './components/Layout';
 import ErrorBoundary from './components/ErrorBoundary';
 
 function AppRoutes() {
-  const { user, loading } = useAuth();
+  const { user, profile, loading } = useAuth();
 
   if (loading) {
     return (
@@ -27,15 +28,14 @@ function AppRoutes() {
   }
 
   return (
-    <Layout>
-      <Routes>
-        <Route path="/" element={<LandingPage />} />
-        <Route path="/dashboard" element={user ? <Dashboard /> : <Navigate to="/" />} />
-        <Route path="/case/:id" element={user ? <CaseDetails /> : <Navigate to="/" />} />
-        <Route path="/awareness" element={<AwarenessPortal />} />
-        <Route path="/settings" element={user ? <Settings /> : <Navigate to="/" />} />
-      </Routes>
-    </Layout>
+    <Routes>
+      <Route path="/" element={<Layout><LandingPage /></Layout>} />
+      <Route path="/dashboard" element={user ? (profile?.role === 'admin' ? <Navigate to="/admin" /> : <Layout><Dashboard /></Layout>) : <Navigate to="/" />} />
+      <Route path="/admin" element={user && profile?.role === 'admin' ? <AdminDashboard /> : <Navigate to="/" />} />
+      <Route path="/case/:id" element={user ? <Layout><CaseDetails /></Layout> : <Navigate to="/" />} />
+      <Route path="/awareness" element={<Layout><AwarenessPortal /></Layout>} />
+      <Route path="/settings" element={user ? <Layout><Settings /></Layout> : <Navigate to="/" />} />
+    </Routes>
   );
 }
 

@@ -4,6 +4,8 @@ import { Separator } from '@/components/ui/separator';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 
+import { AuthModal } from './AuthModal';
+
 const Footer: React.FC = () => {
   const { user } = useAuth();
   return (
@@ -43,8 +45,20 @@ const Footer: React.FC = () => {
             <ul className="space-y-4 text-white/50 text-sm">
               <li><Link to="/" className="hover:text-primary transition-colors">Home</Link></li>
               <li><Link to="/dashboard" className="hover:text-primary transition-colors">Dashboard</Link></li>
-              <li><Link to="/dashboard?new_case=true" className="hover:text-primary transition-colors">Report Crime</Link></li>
-              <li><Link to="/dashboard" className="hover:text-primary transition-colors">Track Status</Link></li>
+              <li>
+                {user ? (
+                  <Link to="/dashboard?new_case=true" className="hover:text-primary transition-colors">Report Crime</Link>
+                ) : (
+                  <AuthModal defaultMode="signup" trigger={<button className="hover:text-primary transition-colors">Report Crime</button>} />
+                )}
+              </li>
+              <li>
+                {user ? (
+                  <Link to="/dashboard" className="hover:text-primary transition-colors">Track Status</Link>
+                ) : (
+                  <AuthModal defaultMode="login" trigger={<button className="hover:text-primary transition-colors">Track Status</button>} />
+                )}
+              </li>
               <li><Link to="/awareness" className="hover:text-primary transition-colors">Awareness Portal</Link></li>
             </ul>
           </div>

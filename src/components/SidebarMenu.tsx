@@ -107,7 +107,7 @@ const SidebarMenu: React.FC<SidebarMenuProps> = ({ className, isCollapsed = fals
         )}
 
         <nav className="space-y-2 w-full relative z-30 flex-1">
-          {profile && profile.role === 'citizen' && (
+          {profile && (
             <div className="mb-6">
               <button
                 onClick={() => navigate('/dashboard?new_case=true')}
