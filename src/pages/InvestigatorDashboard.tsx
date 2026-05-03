@@ -1,27 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { 
-  Bell, 
-  Search, 
-  Briefcase, 
-  LayoutDashboard, 
-  Shield, 
-  Clock, 
-  Users, 
-  Activity, 
-  LogOut,
-  ChevronRight,
-  MoreVertical,
-  ShieldAlert,
-  Eye,
-  FileText,
-  MessageSquare,
-  CheckCircle2,
-  AlertCircle,
-  FileSearch,
-  Download,
-  Share2,
-  TrendingUp,
-  Award
+  Bell, Search, Briefcase, LayoutDashboard, Shield, Clock, Users, Activity, 
+  LogOut, ChevronRight, ShieldAlert, FileText, MessageSquare, CheckCircle2, 
+  AlertCircle, Download, Share2, TrendingUp, Award, Eye, Plus, Send, 
+  MoreVertical, Check, Filter, Zap, Info, FileSearch, ExternalLink, Lock, Unlock, Hash
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
@@ -29,14 +11,49 @@ import { auth } from '../firebase';
 import { signOut } from 'firebase/auth';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, LineChart, Line 
+  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, LineChart, Line, Cell, AreaChart, Area
 } from 'recharts';
 
+// --- MOCK DATA ---
+const INITIAL_CASES = [
+  { id: 'DF-2026-0891', type: 'Financial Fraud', complainant: 'Abdul R.', days: 2, priority: 'High', status: 'new', description: 'Unauthorized transaction of 50,000 BDT through mobile banking app after a suspicious SMS link was clicked. Pattern suggests coordinated group activity targeting elderly users in Dhaka area.' },
+  { id: 'DF-2026-0912', type: 'Hacking', complainant: 'Sadia I.', days: 1, priority: 'Medium', status: 'new', description: 'Small business website defaced with political messages. SQL injection vulnerability detected on the login panel. Admin logs show brute force attempts from unknown IP ranges.' },
+  { id: 'DF-2026-0834', type: 'Identity Theft', complainant: 'Kamrul H.', days: 4, priority: 'Medium', status: 'investigating', description: 'Social media profile cloned and being used to solicit money from family members. Suspect is using compromised accounts to spread links to malicious sites.' },
+  { id: 'DF-2026-0779', type: 'Cyber Harassment', complainant: 'Fatima B.', days: 8, priority: 'High', status: 'investigating', description: 'Coordinated harassment campaign against journalist. Multiple bot accounts used to spam threats. Evidence includes screenshots of direct messages and public posts.' },
+  { id: 'DF-2026-0812', type: 'Mobile Banking Fraud', complainant: 'Tanvir A.', days: 12, priority: 'Low', status: 'pending', description: 'Account compromise after shared computer use at public library. Complainant suggests a keylogger might have been installed on the terminal.' },
+  { id: 'DF-2026-0642', type: 'CSAM', complainant: 'Anonymous', days: 22, priority: 'High', status: 'escalated', description: 'Discovery of a local hosting server containing encrypted encrypted illicit material. Linked to international distribution ring via dark web onion routing.' },
+  { id: 'DF-2026-0511', type: 'Financial Fraud', complainant: 'Mizan R.', days: 15, priority: 'Medium', status: 'pending', description: 'Investment scan promising 200% returns on crypto assets. Website removed after collection of funds. Blockchain addresses flagged for monitoring.' },
+  { id: 'DF-2026-0499', type: 'Unauthorized Access', complainant: 'Sumon K.', days: 30, priority: 'Low', status: 'investigating', description: 'Corporate email accessed from overseas location. Multi-factor authentication was bypassed using a session hijack cookie.' },
+];
+
+const EVIDENCE_LIST = [
+  { id: 'EV-012', caseId: 'DF-2026-0891', filename: 'Transaction_SMS.png', type: 'image', size: '2.4MB', timestamp: '2026-05-01 10:20', uploader: 'Citizen', hash: 'a5f9e2b1d3...88c2', status: 'Verified' },
+  { id: 'EV-013', caseId: 'DF-2026-0891', filename: 'Bank_Statement_May.pdf', type: 'document', size: '1.2MB', timestamp: '2026-05-01 10:22', uploader: 'System', hash: 'b72c910f44...14a9', status: 'Verified' },
+  { id: 'EV-014', caseId: 'DF-2026-0834', filename: 'Fake_Profile_Screenshot.jpg', type: 'image', size: '3.1MB', timestamp: '2026-04-30 09:15', uploader: 'Citizen', hash: 'c1294ab122...001a', status: 'Verified' },
+];
+
+// --- TOAST NOTIFICATION ---
+const GlobalToast = ({ message, onClear }: { message: string; onClear: () => void }) => {
+  useEffect(() => {
+    const timer = setTimeout(onClear, 3000);
+    return () => clearTimeout(timer);
+  }, [onClear]);
+  return (
+    <motion.div initial={{ opacity: 0, y: 50 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 50 }} className="fixed bottom-6 right-6 z-[100] bg-slate-900 text-white px-6 py-4 rounded-2xl shadow-2xl flex items-center gap-3 border border-slate-700">
+      <CheckCircle2 className="w-5 h-5 text-teal-400" />
+      <span className="text-sm font-bold tracking-tight">{message}</span>
+    </motion.div>
+  );
+};
+
 const InvestigatorDashboard = () => {
-  const { profile } = useAuth();
   const [activeTab, setActiveTab] = useState('My Cases');
   const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
+  const [cases, setCases] = useState(INITIAL_CASES);
+  const [toast, setToast] = useState<string | null>(null);
   const navigate = useNavigate();
+
+  const showToast = (msg: string) => setToast(msg);
 
   const handleLogout = async () => {
     await signOut(auth);
@@ -44,7 +61,7 @@ const InvestigatorDashboard = () => {
   };
 
   const menuItems = [
-    { id: 'My Cases', icon: LayoutDashboard, badge: 8 },
+    { id: 'My Cases', icon: LayoutDashboard, badge: cases.filter(c => c.status === 'new').length },
     { id: 'Case Workbench', icon: Briefcase },
     { id: 'Evidence Locker', icon: Shield },
     { id: 'Activity Log', icon: Clock },
@@ -53,152 +70,196 @@ const InvestigatorDashboard = () => {
   ];
 
   return (
-    <div className="flex h-screen w-full bg-slate-50 font-sans text-slate-900 overflow-hidden">
+    <div className="flex h-screen w-full bg-slate-50 font-sans text-slate-800 overflow-hidden">
       {/* Sidebar */}
-      <aside className="w-[200px] bg-[#0F4C3A] flex flex-col flex-shrink-0 z-20">
-        <div className="p-4 flex flex-col gap-1 border-b border-white/10">
-          <h1 className="text-white font-black text-lg tracking-tighter">DiForeCaMS</h1>
-          <span className="text-[10px] text-teal-400 font-bold uppercase tracking-widest">Investigator Portal</span>
+      <aside className="w-[200px] bg-[#0F4C3A] flex flex-col flex-shrink-0 z-20 shadow-xl">
+        <div className="p-6 flex flex-col gap-1 border-b border-white/5 bg-black/10">
+          <h1 className="text-white font-black text-xl tracking-tighter">DiForeCaMS</h1>
+          <span className="text-[10px] text-teal-400 font-black uppercase tracking-[0.2em] leading-none">Investigator Portal</span>
         </div>
         
-        <nav className="flex-1 py-6 space-y-1 overflow-y-auto">
+        <nav className="flex-1 py-6 space-y-1 overflow-y-auto scrollbar-hide">
           {menuItems.map(item => (
             <button
               key={item.id}
               onClick={() => {
                 setActiveTab(item.id);
-                if (item.id !== 'Case Workbench') setSelectedCaseId(null);
+                if (item.id === 'Case Workbench' && !selectedCaseId) setSelectedCaseId(cases[0].id);
               }}
-              className={`w-full flex items-center justify-between px-4 py-2.5 text-sm transition-all ${
+              className={`w-full flex items-center justify-between px-6 py-3.5 text-xs transition-all group ${
                 activeTab === item.id 
                 ? 'bg-white/10 text-teal-300 border-r-4 border-teal-400' 
-                : 'text-teal-100/60 hover:text-white hover:bg-white/5'
+                : 'text-teal-50/50 hover:text-white hover:bg-white/5'
               }`}
             >
               <div className="flex items-center gap-3">
-                <item.icon className="w-4 h-4" />
-                <span>{item.id}</span>
+                <item.icon className={`w-4 h-4 transition-transform ${activeTab === item.id ? 'text-teal-400' : ''}`} />
+                <span className="font-bold tracking-tight uppercase tracking-widest">{item.id}</span>
               </div>
-              {item.badge && (
-                <span className="bg-teal-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">{item.badge}</span>
+              {item.badge && activeTab !== item.id && (
+                <span className="bg-teal-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded-full">{item.badge}</span>
               )}
             </button>
           ))}
         </nav>
         
-        <div className="p-4 border-t border-white/10">
-          <button onClick={handleLogout} className="flex items-center gap-2 text-teal-100/60 hover:text-white text-sm transition-colors w-full px-2 py-2">
-            <LogOut className="w-4 h-4" />
-            Sign Out
+        <div className="p-6 border-t border-white/5 space-y-4">
+          <div className="bg-black/20 p-3 rounded-2xl flex items-center gap-3">
+             <div className="w-8 h-8 rounded-lg bg-teal-800 flex items-center justify-center text-teal-400 font-black border border-teal-700">RI</div>
+             <div className="overflow-hidden">
+                <p className="text-[11px] font-black text-white truncate leading-tight">Rafiqul Islam</p>
+                <p className="text-[9px] font-bold text-teal-500 truncate opacity-60">INV-0042</p>
+             </div>
+          </div>
+          <button onClick={handleLogout} className="flex items-center gap-2 text-teal-100/40 hover:text-white text-[10px] font-black uppercase tracking-widest transition-all w-full px-2 py-2">
+            <LogOut className="w-3.5 h-3.5 rotate-180" />
+            <span>Sign Out</span>
           </button>
         </div>
       </aside>
 
-      {/* Main Content */}
+      {/* Main Content Area */}
       <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* Header */}
-        <header className="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-6 flex-shrink-0">
-          <h2 className="text-xl font-bold text-slate-800">
-            {selectedCaseId ? `Case: ${selectedCaseId}` : activeTab}
-          </h2>
+        <header className="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-8 flex-shrink-0 z-10 shadow-sm font-sans">
+          <div className="flex items-center gap-4">
+            <div className="p-2 bg-teal-600 rounded-xl text-white shadow-lg">
+              <Activity className="w-5 h-5" />
+            </div>
+            <h2 className="text-xl font-black text-slate-800 tracking-tighter uppercase tracking-widest">
+              Portal
+            </h2>
+          </div>
           
           <div className="flex items-center gap-6">
-            <div className="relative group">
-              <button className="p-2 text-slate-400 hover:text-teal-600 transition-all relative">
-                <Bell className="w-5 h-5" />
-                <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full ring-2 ring-white"></span>
-              </button>
-            </div>
-            
-            <div className="flex items-center gap-3">
-              <div className="text-right">
-                <p className="text-sm font-bold text-slate-900 leading-tight">Inspector Rafiqul Islam</p>
-                <p className="text-[10px] text-teal-600 font-bold uppercase tracking-widest">INV-0042 • CID Cyber Police</p>
-              </div>
-              <div className="w-9 h-9 rounded-xl bg-teal-100 border border-teal-200 flex items-center justify-center text-teal-700 font-bold">
-                RI
-              </div>
+            <button className="relative p-2.5 text-slate-400 hover:text-teal-600 hover:bg-teal-50 rounded-2xl transition-all">
+              <Bell className="w-5 h-5" />
+              <span className="absolute top-2.5 right-2.5 w-2.5 h-2.5 bg-orange-500 rounded-full ring-4 ring-white"></span>
+            </button>
+            <div className="w-10 h-10 rounded-2xl bg-teal-600 flex items-center justify-center text-white font-black shadow-lg shadow-teal-100">
+              RI
             </div>
           </div>
         </header>
 
-        {/* Content Area */}
-        <div className="flex-1 overflow-auto bg-slate-50 p-6">
-          <div className="max-w-[1600px] mx-auto h-full">
-            {activeTab === 'My Cases' && <MyCasesTab onOpenCase={(id) => { setSelectedCaseId(id); setActiveTab('Case Workbench'); }} />}
-            {activeTab === 'Case Workbench' && <CaseWorkbenchTab selectedId={selectedCaseId} />}
-            {activeTab === 'Evidence Locker' && <EvidenceLockerTab />}
-            {activeTab === 'Activity Log' && <ActivityLogTab />}
-            {activeTab === 'Collaboration' && <CollaborationTab />}
-            {activeTab === 'My Performance' && <PerformanceTab />}
+        {/* Dynamic Content */}
+        <div className="flex-1 overflow-auto bg-slate-50/50 p-8 scrollbar-hide relative">
+          <div className="max-w-[1400px] mx-auto h-full">
+             <AnimatePresence mode="wait">
+               {activeTab === 'My Cases' && (
+                 <motion.div key="mycases" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }}>
+                   <MyCasesView 
+                     cases={cases} 
+                     setCases={setCases} 
+                     onOpenCase={(id) => { setSelectedCaseId(id); setActiveTab('Case Workbench'); }} 
+                     showToast={showToast}
+                   />
+                 </motion.div>
+               )}
+               {activeTab === 'Case Workbench' && (
+                 <motion.div key="workbench" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="h-full">
+                   <CaseWorkbenchView 
+                     cases={cases} 
+                     selectedId={selectedCaseId} 
+                     setSelectedId={setSelectedCaseId} 
+                     showToast={showToast}
+                   />
+                 </motion.div>
+               )}
+               {activeTab === 'Evidence Locker' && <EvidenceLockerView showToast={showToast} />}
+               {activeTab === 'Activity Log' && <ActivityLogView />}
+               {activeTab === 'Collaboration' && <CollaborationView />}
+               {activeTab === 'My Performance' && <PerformanceView />}
+             </AnimatePresence>
           </div>
         </div>
       </main>
+
+      <AnimatePresence>
+        {toast && <GlobalToast message={toast} onClear={() => setToast(null)} />}
+      </AnimatePresence>
     </div>
   );
 };
 
-// --- MOCK DATA & COMPONENTS ---
+// --- COMPONENTS ---
 
-const MyCasesTab = ({ onOpenCase }: { onOpenCase: (id: string) => void }) => {
-  const [columns, setColumns] = useState({
-    new: [
-      { id: 'DF-2026-0891', type: 'Financial Fraud', complainant: 'Abdul R.', days: 0, priority: 'High' },
-      { id: 'DF-2026-0912', type: 'Hacking', complainant: 'Sadia I.', days: 1, priority: 'Medium' },
-    ],
-    investigating: [
-      { id: 'DF-2026-0834', type: 'Identity Theft', complainant: 'Kamrul H.', days: 4, priority: 'Medium' },
-      { id: 'DF-2026-0779', type: 'Cyber Harassment', complainant: 'Fatima B.', days: 8, priority: 'High' },
-    ],
-    pending: [
-      { id: 'DF-2026-0812', type: 'Mobile Banking Fraud', complainant: 'Tanvir A.', days: 12, priority: 'Low' },
-    ],
-    escalated: [
-      { id: 'DF-2026-0642', type: 'CSAM', complainant: 'Anonymous', days: 22, priority: 'High' },
-    ]
-  });
+const MyCasesView = ({ cases, setCases, onOpenCase, showToast }: any) => {
+  const columns = [
+    { id: 'new', label: 'New / Unread', color: 'bg-blue-600' },
+    { id: 'investigating', label: 'Under Investigation', color: 'bg-amber-600' },
+    { id: 'pending', label: 'Pending Evidence', color: 'bg-orange-600' },
+    { id: 'escalated', label: 'Escalated', color: 'bg-red-600' },
+  ];
+
+  const handleDragStart = (e: any, caseId: string) => e.dataTransfer.setData('caseId', caseId);
+
+  const handleDrop = (e: any, status: string) => {
+    e.preventDefault();
+    const caseId = e.dataTransfer.getData('caseId');
+    setCases((prev: any) => prev.map((c: any) => c.id === caseId ? { ...c, status } : c));
+    showToast(`Status updated: ${caseId} to ${status.toUpperCase()}`);
+  };
 
   return (
-    <div className="space-y-6">
-      {/* Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+    <div className="space-y-8 h-full flex flex-col">
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
         {[
-          { label: 'Active Cases', value: 8, color: 'text-teal-600' },
-          { label: 'High Priority', value: 3, color: 'text-red-600' },
-          { label: 'Pending Evidence', value: 5, color: 'text-orange-600' },
-          { label: 'Closed This Month', value: 4, color: 'text-emerald-600' },
-        ].map((s, i) => (
-          <div key={i} className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-            <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1">{s.label}</p>
-            <p className={`text-3xl font-black ${s.color}`}>{s.value}</p>
+          { icon: Briefcase, label: 'Active', value: 8, color: 'text-teal-600', bg: 'bg-teal-50' },
+          { icon: ShieldAlert, label: 'High Priority', value: 3, color: 'text-red-500', bg: 'bg-red-50' },
+          { icon: Clock, label: 'Evidence Needed', value: 5, color: 'text-orange-500', bg: 'bg-orange-50' },
+          { icon: CheckCircle2, label: 'Closed Month', value: 4, color: 'text-emerald-500', bg: 'bg-emerald-50' },
+        ].map((stat, i) => (
+          <div key={i} className="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm flex items-center justify-between group hover:shadow-xl transition-all">
+             <div>
+                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">{stat.label}</p>
+                <h4 className={`text-4xl font-black tracking-tighter ${stat.color}`}>{stat.value}</h4>
+             </div>
+             <div className={`w-12 h-12 rounded-2xl ${stat.bg} ${stat.color} flex items-center justify-center group-hover:scale-110 transition-transform`}>
+                <stat.icon className="w-5 h-5" />
+             </div>
           </div>
         ))}
       </div>
 
-      {/* Kanban */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6 h-[calc(100vh-320px)]">
-        {Object.entries(columns).map(([key, items]) => (
-          <div key={key} className="flex flex-col gap-4">
-            <h3 className={`text-xs font-black uppercase tracking-widest px-2 flex items-center justify-between ${
-              key === 'new' ? 'text-blue-600' : key === 'investigating' ? 'text-amber-600' : key === 'pending' ? 'text-orange-600' : 'text-red-600'
-            }`}>
-              {key.replace(/([A-Z])/g, ' $1')}
-              <span className="bg-slate-200 text-slate-600 px-1.5 py-0.5 rounded text-[10px]">{items.length}</span>
-            </h3>
-            <div className="flex-1 overflow-y-auto space-y-3 pb-4 scrollbar-hide">
-              {items.map(item => (
-                <div key={item.id} className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm hover:border-teal-300 transition-all cursor-grab active:cursor-grabbing group">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-[10px] font-bold text-slate-400">{item.id}</span>
-                    <div className={`w-2 h-2 rounded-full ${item.priority === 'High' ? 'bg-red-500' : item.priority === 'Medium' ? 'bg-amber-500' : 'bg-emerald-500'}`} />
+      <div className="flex gap-6 overflow-x-auto pb-6 scrollbar-hide flex-1">
+        {columns.map(col => (
+          <div 
+            key={col.id} 
+            className="w-[320px] flex-shrink-0 flex flex-col gap-4"
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => handleDrop(e, col.id)}
+          >
+            <div className="flex items-center justify-between px-3 h-10 bg-white/50 rounded-2xl border border-slate-200">
+               <div className="flex items-center gap-2">
+                  <div className={`w-2 h-2 rounded-full ${col.color}`} />
+                  <span className="text-[10px] font-black text-slate-800 uppercase tracking-widest">{col.label}</span>
+               </div>
+               <span className="text-[10px] font-black text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">{cases.filter((c:any) => c.status === col.id).length}</span>
+            </div>
+
+            <div className="flex-1 space-y-4 min-h-[400px]">
+              {cases.filter((c:any) => c.status === col.id).map((item:any) => (
+                <div 
+                  key={item.id}
+                  draggable
+                  onDragStart={(e) => handleDragStart(e, item.id)}
+                  className="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm hover:shadow-xl hover:border-teal-300 cursor-grab active:cursor-grabbing transition-all group"
+                >
+                  <div className="flex items-center justify-between mb-4">
+                    <span className="text-[10px] font-black text-slate-400 tracking-widest uppercase">{item.id}</span>
+                    <div className={`w-1.5 h-1.5 rounded-full ${item.priority === 'High' ? 'bg-red-500' : 'bg-emerald-500'}`} />
                   </div>
-                  <h4 className="text-sm font-bold text-slate-800 leading-tight mb-1">{item.type}</h4>
-                  <p className="text-[11px] text-slate-500 mb-4">{item.complainant} • {item.days} days open</p>
+                  <h5 className="text-sm font-black text-slate-800 leading-tight mb-2 group-hover:text-teal-700 transition-colors uppercase tracking-tight">{item.type}</h5>
+                  <div className="space-y-1 mb-6">
+                    <p className="text-[11px] font-bold text-slate-600 truncate italic">by {item.complainant}</p>
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{item.days} days open</p>
+                  </div>
                   <button 
                     onClick={() => onOpenCase(item.id)}
-                    className="w-full py-1.5 bg-slate-50 text-slate-600 text-xs font-bold rounded hover:bg-teal-50 hover:text-teal-700 border border-slate-100 transition-colors"
+                    className="w-full h-10 border-2 border-slate-50 rounded-xl bg-slate-50 text-[10px] font-black text-slate-600 uppercase tracking-widest hover:border-teal-200 hover:bg-teal-50 hover:text-teal-700 active:scale-95 transition-all flex items-center justify-center gap-2"
                   >
-                    Open Workbench
+                    Details <ChevronRight className="w-3 h-3" />
                   </button>
                 </div>
               ))}
@@ -210,393 +271,361 @@ const MyCasesTab = ({ onOpenCase }: { onOpenCase: (id: string) => void }) => {
   );
 };
 
-const CaseWorkbenchTab = ({ selectedId }: { selectedId: string | null }) => {
-  const [activeCase, setActiveCase] = useState(selectedId || 'DF-2026-0891');
-  const [activeTab, setActiveTab] = useState('Overview');
-
-  const cases = [
-    { id: 'DF-2026-0891', type: 'Financial Fraud', status: 'New', days: '0' },
-    { id: 'DF-2026-0834', type: 'Identity Theft', status: 'Investigating', days: '4' },
-    { id: 'DF-2026-0779', type: 'Harassment', status: 'Investigating', days: '8' },
-    { id: 'DF-2026-0642', type: 'CSAM', status: 'Escalated', days: '22' },
-  ];
+const CaseWorkbenchView = ({ cases, selectedId, setSelectedId, showToast }: any) => {
+  const [activeWorkTab, setActiveWorkTab] = useState('Overview');
+  const activeCase = cases.find((c: any) => c.id === (selectedId || cases[0]?.id)) || cases[0];
 
   return (
-    <div className="flex gap-6 h-full overflow-hidden">
-      {/* Left List */}
-      <div className="w-[300px] bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col overflow-hidden">
-        <div className="p-4 border-b border-slate-100 bg-slate-50/50">
-          <div className="relative">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input type="text" placeholder="Search cases..." className="w-full pl-9 pr-4 py-2 bg-white border border-slate-200 rounded-lg text-xs" />
-          </div>
+    <div className="flex gap-8 h-full overflow-hidden">
+      <div className="w-[32%] bg-white rounded-[2.5rem] shadow-sm border border-slate-100 flex flex-col overflow-hidden flex-shrink-0">
+        <div className="p-6 border-b border-slate-50 flex items-center justify-between bg-slate-50/50">
+           <h3 className="text-xs font-black text-slate-800 uppercase tracking-widest italic">Workbench List</h3>
         </div>
-        <div className="flex-1 overflow-y-auto divide-y divide-slate-50">
-          {cases.map(c => (
-            <button 
-              key={c.id} 
-              onClick={() => setActiveCase(c.id)}
-              className={`w-full p-4 text-left transition-all hover:bg-slate-50 ${activeCase === c.id ? 'bg-teal-50/50 border-r-4 border-teal-500' : ''}`}
-            >
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-[10px] font-bold text-slate-400">{c.id}</span>
-                <span className={`w-2 h-2 rounded-full ${c.status === 'New' ? 'bg-blue-500' : c.status === 'Escalated' ? 'bg-red-500' : 'bg-amber-500'}`} />
-              </div>
-              <p className="text-sm font-bold text-slate-800 tracking-tight">{c.type}</p>
-              <p className="text-[10px] text-slate-500 mt-1">{c.days} days open</p>
-            </button>
-          ))}
+        <div className="flex-1 overflow-y-auto p-3 space-y-2 scrollbar-hide">
+           {cases.map((c: any) => (
+              <button 
+                key={c.id} 
+                onClick={() => setSelectedId(c.id)}
+                className={`w-full p-5 rounded-[2rem] text-left transition-all group ${
+                  activeCase.id === c.id 
+                  ? 'bg-teal-600 text-white shadow-xl shadow-teal-100' 
+                  : 'hover:bg-slate-50 text-slate-600'
+                }`}
+              >
+                <div className="flex items-center justify-between mb-1 uppercase tracking-widest">
+                   <span className={`text-[10px] font-black ${activeCase.id === c.id ? 'text-teal-200' : 'text-slate-400'}`}>{c.id}</span>
+                   <div className={`w-1.5 h-1.5 rounded-full ${c.priority === 'High' ? 'bg-red-400' : 'bg-emerald-400'}`} />
+                </div>
+                <h6 className="text-[13px] font-black tracking-tight mb-2 leading-tight uppercase font-mono">{c.type}</h6>
+                <div className="flex items-center justify-between mt-4 uppercase">
+                   <span className={`text-[10px] font-bold ${activeCase.id === c.id ? 'text-teal-200' : 'text-slate-400'}`}>{c.complainant}</span>
+                   <div className={`px-2 py-0.5 rounded-lg text-[9px] font-black ${activeCase.id === c.id ? 'bg-white/10' : 'bg-slate-100'}`}>{c.days}D</div>
+                </div>
+              </button>
+           ))}
         </div>
       </div>
 
-      {/* Right Detail */}
-      <div className="flex-1 bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col overflow-hidden">
-        <div className="p-6 border-b border-slate-100 flex items-center justify-between bg-slate-50/30">
-          <div className="flex items-center gap-4">
-             <h3 className="text-lg font-black text-slate-900 leading-none">{activeCase}</h3>
-             <span className="px-2.5 py-1 bg-blue-100 text-blue-700 text-[10px] font-black rounded-full uppercase tracking-tighter">Under Investigation</span>
-          </div>
-          <div className="flex gap-2">
-             <button className="flex items-center gap-2 px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-50 transition-all">
-                <Share2 className="w-3.5 h-3.5" /> Request Collab
-             </button>
-             <button className="px-4 py-1.5 bg-red-600 text-white rounded-lg text-xs font-bold hover:bg-red-700 transition-all">
-                Escalate
-             </button>
-          </div>
+      <div className="flex-1 bg-white rounded-[2.5rem] shadow-sm border border-slate-100 flex flex-col overflow-hidden relative">
+        <div className="p-8 border-b border-slate-100 flex items-center justify-between">
+           <div className="flex items-center gap-6">
+              <div className="w-16 h-16 bg-teal-50 rounded-3xl flex items-center justify-center text-teal-600 shadow-inner">
+                 <Shield className="w-8 h-8" />
+              </div>
+              <div>
+                 <div className="flex items-center gap-3 mb-1 uppercase tracking-tighter">
+                    <h3 className="text-2xl font-black text-slate-800">{activeCase.id}</h3>
+                    <span className="px-3 py-1 bg-red-50 text-red-600 text-[10px] font-black rounded-full ring-4 ring-red-50/50">High</span>
+                 </div>
+                 <p className="text-sm text-slate-400 font-bold italic">{activeCase.type}</p>
+              </div>
+           </div>
+           <div className="flex items-center gap-3">
+              <select className="text-xs font-black text-teal-600 bg-teal-50 border border-teal-100 rounded-lg p-1.5 cursor-pointer outline-none">
+                 <option>Investigating</option>
+                 <option>Pending Evidence</option>
+                 <option>Ready for Review</option>
+                 <option>Escalated</option>
+              </select>
+              <button className="p-3 bg-slate-900 text-white rounded-2xl hover:bg-black transition-all">
+                 <Share2 className="w-5 h-5" />
+              </button>
+        </div>
         </div>
 
-        {/* Tabs */}
-        <div className="flex border-b border-slate-100 px-6 overflow-x-auto">
-          {['Overview', 'Evidence', 'Log', 'Timeline', 'Report'].map(t => (
-            <button 
-              key={t} 
-              onClick={() => setActiveTab(t)}
-              className={`px-6 py-4 text-xs font-bold transition-all whitespace-nowrap ${activeTab === t ? 'text-teal-600 border-b-2 border-teal-600' : 'text-slate-400 hover:text-slate-600'}`}
-            >
-              {t}
-            </button>
-          ))}
+        <div className="flex px-10 border-b border-slate-100 bg-white">
+           {['Overview', 'Evidence', 'Log', 'Timeline', 'Report'].map(btn => (
+              <button 
+                key={btn}
+                onClick={() => setActiveWorkTab(btn)}
+                className={`relative px-8 py-5 text-xs font-black uppercase tracking-[0.2em] transition-all ${
+                  activeWorkTab === btn ? 'text-teal-600' : 'text-slate-400 hover:text-slate-600'
+                }`}
+              >
+                {btn}
+                {activeWorkTab === btn && <motion.div layoutId="work-tab" className="absolute bottom-0 left-8 right-8 h-1.5 bg-teal-600 rounded-t-full shadow-lg shadow-teal-100" />}
+              </button>
+           ))}
         </div>
 
-        <div className="flex-1 overflow-y-auto p-6">
-          {activeTab === 'Overview' && (
-            <div className="space-y-8 animate-in fade-in duration-300">
-               <div className="grid grid-cols-2 gap-8">
-                  <div className="space-y-4">
-                     <h4 className="text-[11px] font-black text-slate-400 uppercase tracking-widest">Case Description</h4>
-                     <p className="text-sm text-slate-600 leading-relaxed bg-slate-50 p-4 rounded-xl border border-slate-100">
-                        Complainant reported unauthorized access to their primary email account followed by a transfer of 50,000 BDT from their mobile banking app. Initial assessment points to a phishing attack through a malicious link sent via social media message.
-                     </p>
-                  </div>
-                  <div className="space-y-4">
-                     <h4 className="text-[11px] font-black text-slate-400 uppercase tracking-widest">Complainant Info</h4>
-                     <div className="bg-slate-50 p-4 rounded-xl border border-slate-100 space-y-3">
-                        <div className="flex justify-between text-sm">
-                           <span className="text-slate-400">Name:</span>
-                           <span className="font-bold text-slate-800">Abdul Rahman</span>
+        <div className="flex-1 overflow-y-auto p-10 scrollbar-hide">
+           <AnimatePresence mode="wait">
+              {activeWorkTab === 'Overview' && (
+                <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="space-y-10">
+                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
+                      <div className="space-y-6">
+                         <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
+                            <Info className="w-4 h-4 text-teal-500" /> Case Summary
+                         </h4>
+                         <div className="p-8 bg-slate-50 border border-slate-100 rounded-[2.5rem] shadow-inner text-base leading-relaxed text-slate-600 font-medium italic">
+                            {activeCase.description}
+                         </div>
+                      </div>
+                      <div className="space-y-6">
+                         <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
+                            <Zap className="w-4 h-4 text-orange-500" /> AI Insights
+                         </h4>
+                         <div className="space-y-3">
+                           {[
+                             { label: 'Classification', value: 'RULE_PROX_V2' },
+                             { label: 'Confidence', value: '94.2%', progress: 94 },
+                             { label: 'Agency', value: 'CID Cyber Police' },
+                           ].map((item, i) => (
+                             <div key={i} className="bg-white p-5 rounded-2xl border border-slate-100 flex items-center justify-between shadow-sm">
+                                <span className="text-[11px] font-bold text-slate-400 uppercase">{item.label}</span>
+                                <span className="text-xs font-black text-slate-800">{item.value}</span>
+                             </div>
+                           ))}
+                         </div>
+                      </div>
+                   </div>
+                </motion.div>
+              )}
+
+              {activeWorkTab === 'Evidence' && (
+                <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} className="space-y-6">
+                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                      {EVIDENCE_LIST.filter(e => e.caseId === activeCase.id).map((ev, i) => (
+                        <div key={i} className="bg-white p-6 rounded-[2.5rem] border border-slate-100 shadow-sm relative group hover:border-teal-200 transition-all">
+                           <div className="flex items-center gap-6 mb-6">
+                              <div className="w-14 h-14 rounded-3xl bg-slate-50 flex items-center justify-center text-slate-400">
+                                 <FileSearch className={`w-7 h-7 ${ev.type === 'image' ? 'text-blue-500' : 'text-orange-500'}`} />
+                              </div>
+                              <div>
+                                 <h6 className="text-sm font-black text-slate-800 mb-1">{ev.filename}</h6>
+                                 <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{ev.size} • {ev.type}</p>
+                              </div>
+                           </div>
+                           <div className="bg-slate-50/50 p-5 rounded-2xl space-y-3 text-[10px] font-mono select-all">
+                              <div className="flex items-center justify-between font-sans">
+                                 <span className="font-black text-slate-400 uppercase tracking-widest italic">SHA-256 HASH</span>
+                                 <span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded-full font-black uppercase">Verified</span>
+                              </div>
+                              <p className="text-slate-500 break-all bg-white border border-slate-100 p-2 rounded-lg">{ev.hash}</p>
+                           </div>
+                           <button onClick={() => showToast(`Access logged: ${ev.filename}`)} className="mt-6 w-full h-11 bg-teal-600 text-white text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-teal-700 transition-all flex items-center justify-center gap-2">
+                               <Eye className="w-4 h-4" /> View
+                           </button>
                         </div>
-                        <div className="flex justify-between text-sm">
-                           <span className="text-slate-400">Phone:</span>
-                           <div className="flex items-center gap-2">
-                              <span className="font-bold text-slate-800">+880 17** ****92</span>
-                              <button className="text-[10px] text-teal-600 font-bold hover:underline">Reveal</button>
+                      ))}
+                   </div>
+                </motion.div>
+              )}
+
+              {activeWorkTab === 'Timeline' && (
+                <div className="max-w-md mx-auto py-10 relative">
+                   <div className="absolute left-6 top-10 bottom-10 w-0.5 bg-slate-100" />
+                   <div className="space-y-12 relative">
+                      {[
+                        { label: 'Citizen Portal Submission', time: '28 Apr, 10:00 AM', actor: 'Fahmida K.', done: true },
+                        { label: 'System Validation Completed', time: '28 Apr, 10:02 AM', actor: 'DiFore AI', done: true },
+                        { label: 'Assigned to Agent INV-0042', time: '29 Apr, 09:12 AM', actor: 'INV-ROOT', done: true },
+                        { label: 'Investigation Initialized', time: 'Today', actor: 'Rafiqul I.', current: true },
+                        { label: 'Resolution', time: 'Pending', actor: '-', future: true },
+                      ].map((s, i) => (
+                        <div key={i} className={`flex gap-10 items-start ${s.future ? 'opacity-30' : 'opacity-100'}`}>
+                           <div className={`relative z-10 w-4 h-4 rounded-full mt-1.5 ring-8 ring-white ${
+                             s.done ? 'bg-teal-500' : s.current ? 'bg-teal-400 animate-pulse' : 'bg-slate-200'
+                           }`} />
+                           <div className="flex-1 uppercase">
+                              <h5 className="text-[13px] font-black text-slate-800 mb-1">{s.label}</h5>
+                              <div className="flex items-center gap-3 text-[10px] font-bold text-slate-400 tracking-widest">
+                                 <span>{s.time}</span>
+                                 <span className="w-1 h-1 bg-slate-300 rounded-full" />
+                                 <span>{s.actor}</span>
+                              </div>
                            </div>
                         </div>
-                        <div className="flex justify-between text-sm">
-                           <span className="text-slate-400">Submitted:</span>
-                           <span className="font-bold text-slate-800">28 Apr 2026</span>
-                        </div>
-                     </div>
-                  </div>
-               </div>
-
-               <div className="space-y-4">
-                  <h4 className="text-[11px] font-black text-slate-400 uppercase tracking-widest">AI Categorization</h4>
-                  <div className="flex gap-4">
-                     {[
-                        { label: 'Crime Category', value: 'Financial Fraud' },
-                        { label: 'Confidence Score', value: '94%' },
-                        { label: 'Recommended Agency', value: 'CID Cyber Police' },
-                     ].map((item, i) => (
-                        <div key={i} className="flex-1 bg-teal-50/50 p-4 rounded-xl border border-teal-100">
-                           <p className="text-[10px] text-teal-600 font-bold uppercase mb-1">{item.label}</p>
-                           <p className="text-sm font-black text-slate-800">{item.value}</p>
-                        </div>
-                     ))}
-                  </div>
-               </div>
-            </div>
-          )}
-
-          {activeTab === 'Evidence' && (
-            <div className="space-y-6 animate-in fade-in duration-300">
-               <div className="flex items-center justify-between">
-                  <h4 className="text-[11px] font-black text-slate-400 uppercase tracking-widest">Digital Evidence Locker</h4>
-                  <button className="px-3 py-1.5 bg-teal-600 text-white text-[11px] font-bold rounded-lg hover:bg-teal-700">Add Evidence Label</button>
-               </div>
-               <div className="border border-slate-200 rounded-xl overflow-hidden shadow-sm">
-                  <table className="w-full text-left text-xs whitespace-nowrap">
-                     <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold">
-                        <tr>
-                           <th className="px-4 py-3">File Name</th>
-                           <th className="px-4 py-3">Type</th>
-                           <th className="px-4 py-3">Size</th>
-                           <th className="px-4 py-3">Hash (SHA-256)</th>
-                           <th className="px-4 py-3">Integrity</th>
-                           <th className="px-4 py-3">Actions</th>
-                        </tr>
-                     </thead>
-                     <tbody className="divide-y divide-slate-100 italic">
-                        {[
-                           { name: 'Screenshot_2026.png', type: 'Image/PNG', size: '2.4MB', hash: 'a5f9e...88c2', status: 'Verified' },
-                           { name: 'BankStatement_Apr.pdf', type: 'App/PDF', size: '1.1MB', hash: 'b72c9...14a9', status: 'Verified' },
-                           { name: 'ThreatMessage.webp', type: 'Image/WEBP', size: '480KB', hash: 'c1294...001a', status: 'Pending' },
-                        ].map((e, i) => (
-                           <tr key={i} className="hover:bg-slate-50 transition-colors">
-                              <td className="px-4 py-3 font-bold text-slate-800 flex items-center gap-2">
-                                 <FileText className="w-4 h-4 text-slate-400" /> {e.name}
-                              </td>
-                              <td className="px-4 py-3 text-slate-600 font-medium">{e.type}</td>
-                              <td className="px-4 py-3 text-slate-500">{e.size}</td>
-                              <td className="px-4 py-3 font-mono text-slate-400">{e.hash}</td>
-                              <td className="px-4 py-3">
-                                 <span className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${e.status === 'Verified' ? 'bg-teal-100 text-teal-700' : 'bg-amber-100 text-amber-700'}`}>{e.status}</span>
-                              </td>
-                              <td className="px-4 py-3">
-                                 <button className="p-1 px-2.5 bg-slate-100 text-slate-700 rounded hover:bg-slate-200 transition-all font-bold">View</button>
-                              </td>
-                           </tr>
-                        ))}
-                     </tbody>
-                  </table>
-               </div>
-               <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
-                  <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Internal Evidence Notes</h4>
-                  <textarea className="w-full p-3 bg-white border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-teal-200" placeholder="Add observations about this evidence..."></textarea>
-               </div>
-            </div>
-          )}
-
-          {activeTab === 'Timeline' && (
-            <div className="max-w-md mx-auto py-8">
-               <div className="relative border-l-2 border-teal-100 ml-4 space-y-12 pb-12">
-                  {[
-                     { label: 'Citizen Submitted', time: '28 Apr 10:00 AM', status: 'done' },
-                     { label: 'System Validated', time: '28 Apr 10:05 AM', status: 'done' },
-                     { label: 'AI Routed to CID', time: '28 Apr 10:07 AM', status: 'done' },
-                     { label: 'Investigation Opened', time: '28 Apr 14:30 PM', status: 'done' },
-                     { label: 'Evidence Review', time: '29 Apr 09:15 AM', status: 'active' },
-                     { label: 'Reporting & Review', time: 'Pending', status: 'upcoming' },
-                     { label: 'Final Resolution', time: 'Pending', status: 'upcoming' },
-                  ].map((s, i) => (
-                     <div key={i} className="relative pl-10">
-                        <div className={`absolute w-4 h-4 rounded-full -left-[9px] top-1 ring-4 ring-white animate-in zoom-in duration-300 ${
-                           s.status === 'done' ? 'bg-teal-500' : s.status === 'active' ? 'bg-teal-400 animate-pulse' : 'bg-slate-200'
-                        }`} />
-                        <h5 className={`text-sm font-black tracking-tight ${s.status === 'upcoming' ? 'text-slate-400' : 'text-slate-800'}`}>{s.label}</h5>
-                        <p className="text-[11px] text-slate-400 font-bold mt-1 uppercase tracking-widest">{s.time}</p>
-                     </div>
-                  ))}
-               </div>
-            </div>
-          )}
+                      ))}
+                   </div>
+                </div>
+              )}
+           </AnimatePresence>
         </div>
       </div>
     </div>
   );
 };
 
-const EvidenceLockerTab = () => (
-  <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-6">
-    <div className="flex justify-between items-center">
-       <h3 className="text-lg font-black text-slate-900 leading-none">Global Evidence Locker</h3>
-       <div className="flex gap-2">
-          <div className="relative">
-             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-             <input type="text" placeholder="Search evidence hash..." className="pl-9 pr-4 py-2 border border-slate-200 rounded-lg text-xs" />
-          </div>
-          <button className="px-4 py-2 bg-slate-900 text-white text-xs font-bold rounded-lg flex items-center gap-2">
-             <Download className="w-3.5 h-3.5" /> Export Manifest
-          </button>
-       </div>
-    </div>
-    <div className="border border-slate-100 rounded-xl overflow-hidden overflow-x-auto">
-       <table className="w-full text-left text-xs whitespace-nowrap">
-          <thead className="bg-slate-50 border-b border-slate-100 text-slate-500 font-bold">
-             <tr>
-                <th className="px-4 py-3">E-ID</th>
-                <th className="px-4 py-3">Case ID</th>
-                <th className="px-4 py-3">Filename</th>
-                <th className="px-4 py-3">Type</th>
-                <th className="px-4 py-3">Uploaded</th>
-                <th className="px-4 py-3">Integrity</th>
-                <th className="px-4 py-3">Access Count</th>
-             </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-50 text-slate-600 italic">
-             {[
-               { id: 'EV-012', case: 'DF-0891', file: 'Screenshot.png', type: 'PNG', time: 'Today', integrity: 'Verified', access: 3 },
-               { id: 'EV-013', case: 'DF-0891', file: 'Bank.pdf', type: 'PDF', time: 'Today', integrity: 'Verified', access: 1 },
-               { id: 'EV-014', case: 'DF-0834', file: 'Identity.jpg', type: 'JPG', time: 'Yesterday', integrity: 'Verified', access: 5 },
-               { id: 'EV-015', case: 'DF-0779', file: 'ChatLog.txt', type: 'TXT', time: '2 days ago', integrity: 'Pending', access: 2 },
-             ].map((e, i) => (
-                <tr key={i} className="hover:bg-slate-50 cursor-pointer">
-                   <td className="px-4 py-3 font-bold text-teal-600">{e.id}</td>
-                   <td className="px-4 py-3 font-bold">{e.case}</td>
-                   <td className="px-4 py-3">{e.file}</td>
-                   <td className="px-4 py-3">{e.type}</td>
-                   <td className="px-4 py-3 text-slate-400">{e.time}</td>
-                   <td className="px-4 py-3"><span className={`px-2 py-0.5 rounded text-[9px] font-black uppercase ${e.integrity === 'Verified' ? 'bg-teal-100 text-teal-700' : 'bg-amber-100 text-amber-700'}`}>{e.integrity}</span></td>
-                   <td className="px-4 py-3 font-bold pl-8">{e.access}</td>
-                </tr>
-             ))}
-          </tbody>
-       </table>
-    </div>
+const EvidenceLockerView = ({ showToast }: any) => (
+  <div className="bg-white p-8 rounded-[3rem] shadow-sm border border-slate-100 min-h-screen">
+     <div className="flex items-center justify-between pb-8 border-b border-slate-100 mb-8">
+        <div>
+           <h3 className="text-2xl font-black text-slate-800 tracking-tighter uppercase tracking-widest italic">Evidence Repository</h3>
+           <p className="text-xs text-slate-400 font-bold uppercase tracking-widest mt-1">Cross-case authorized searching (L4 Access)</p>
+        </div>
+        <div className="relative">
+           <Search className="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
+           <input type="text" placeholder="Filter by hash, ID or victim name..." className="pl-12 pr-6 h-12 bg-slate-50 border border-slate-100 rounded-2xl text-xs w-[400px] focus:ring-2 focus:ring-teal-100 outline-none" />
+        </div>
+     </div>
+     <div className="overflow-x-auto">
+        <table className="w-full text-left text-xs font-medium italic">
+           <thead className="bg-slate-50 text-slate-400 font-black uppercase tracking-widest">
+              <tr>
+                 <th className="px-6 py-5 rounded-tl-3xl">E-ID</th>
+                 <th className="px-6 py-5">Origin Case</th>
+                 <th className="px-6 py-5">Hash</th>
+                 <th className="px-6 py-5">Integrity</th>
+                 <th className="px-6 py-5 text-right rounded-tr-3xl">Log Access</th>
+              </tr>
+           </thead>
+           <tbody className="divide-y divide-slate-50 text-slate-700">
+              {['EV-012', 'EV-013', 'EV-014', 'EV-018', 'EV-020'].map((id, i) => (
+                 <tr key={i} className="hover:bg-slate-50 transition-colors">
+                    <td className="px-6 py-5 font-black text-teal-600 select-all tracking-widest">{id}</td>
+                    <td className="px-6 py-5 font-bold uppercase tracking-tighter text-slate-800">DF-2026-0891</td>
+                    <td className="px-6 py-5"><div className="flex items-center gap-2 font-mono uppercase text-[10px]">VERIFIED_SHA_SIG_{i}42</div></td>
+                    <td className="px-6 py-5"><span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded-full font-black uppercase tracking-tighter">Verified</span></td>
+                    <td className="px-6 py-5 text-right">
+                       <button onClick={() => showToast(`Global access logged: ${id}`)} className="p-2.5 bg-white border border-slate-200 rounded-xl hover:bg-teal-50 hover:text-teal-600 transition-all">
+                          <Eye className="w-4 h-4" />
+                       </button>
+                    </td>
+                 </tr>
+              ))}
+           </tbody>
+        </table>
+     </div>
   </div>
 );
 
-const ActivityLogTab = () => (
-  <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-    <h3 className="text-lg font-black text-slate-900 leading-none">Internal Activity History</h3>
-    <div className="overflow-x-auto">
-       <table className="w-full text-left text-xs whitespace-nowrap">
-          <thead className="bg-slate-50 border-b border-slate-100 text-slate-500 font-bold uppercase tracking-widest">
-             <tr>
-                <th className="px-4 py-3">Timestamp</th>
-                <th className="px-4 py-3">Action Type</th>
-                <th className="px-4 py-3">Target</th>
-                <th className="px-4 py-3">Result</th>
-                <th className="px-4 py-3">IP Address</th>
-             </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-50 text-slate-700 font-mono">
-             {[
-                { time: '2026-04-29 11:20:45', action: 'VIEW_EVIDENCE', target: 'EV-012', res: 'SUCCESS', ip: '192.168.1.42' },
-                { time: '2026-04-29 11:18:22', action: 'UPDATE_STATUS', target: 'DF-0891', res: 'SUCCESS', ip: '192.168.1.42' },
-                { time: '2026-04-29 10:05:10', action: 'LOGIN', target: 'INV-0042', res: 'SUCCESS', ip: '192.168.1.42' },
-                { time: '2026-04-28 17:45:33', action: 'REQUEST_COLLAB', target: 'INV-0072', res: 'SUCCESS', ip: '202.164.22.1' },
-             ].map((L, i) => (
-                <tr key={i} className="hover:bg-slate-50">
-                   <td className="px-4 py-3 text-slate-400">{L.time}</td>
-                   <td className="px-4 py-3 text-teal-600 font-bold">{L.action}</td>
-                   <td className="px-4 py-3 text-slate-800">{L.target}</td>
-                   <td className="px-4 py-3"><span className="px-1.5 py-0.5 bg-emerald-100 text-emerald-700 rounded text-[9px] font-black">{L.res}</span></td>
-                   <td className="px-4 py-3 text-slate-400">{L.ip}</td>
-                </tr>
-             ))}
-          </tbody>
-       </table>
-    </div>
-  </div>
-);
-
-const CollaborationTab = () => (
-  <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 h-full">
-     <div className="lg:col-span-2 space-y-6 overflow-y-auto">
-        <h3 className="text-lg font-black text-slate-900 leading-none">External Cases Shared with Me</h3>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-           {[
-             { id: 'DF-0652', owner: 'Inv. Sultana', type: 'Phishing', access: 'View Only' },
-             { id: 'DF-0711', owner: 'Inv. Kabir', type: 'Threats', access: 'Collaborator' },
-           ].map((c, i) => (
-              <div key={i} className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm hover:border-teal-300 transition-all">
-                 <div className="flex justify-between items-start mb-3">
-                    <span className="text-[10px] font-bold text-slate-400">{c.id}</span>
-                    <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[9px] font-black rounded uppercase tracking-tighter">{c.access}</span>
+const ActivityLogView = () => (
+  <div className="bg-white p-10 rounded-[3rem] shadow-sm border border-slate-100">
+     <h3 className="text-xl font-black text-slate-800 mb-8 uppercase italic tracking-widest">Personal System Audit Trail</h3>
+     <div className="space-y-4">
+        {[
+          { icon: Eye, action: 'Evidence Access', target: 'EV-012', time: '10:45 AM', status: 'Success' },
+          { icon: CheckCircle2, action: 'Status Update', target: 'DF-0834', time: '09:12 AM', status: 'Success' },
+          { icon: Lock, action: 'Portal Login', target: 'WEBAUTH_S_01', time: '09:05 AM', status: 'Success' },
+        ].map((L, i) => (
+           <div key={i} className="flex items-center justify-between p-6 bg-slate-50 border border-slate-100 rounded-[2rem] hover:border-teal-200 transition-all uppercase italic">
+              <div className="flex items-center gap-6">
+                 <div className="w-12 h-12 bg-white rounded-2xl shadow-sm flex items-center justify-center text-slate-400">
+                    <L.icon className="w-5 h-5 font-black" />
                  </div>
-                 <h4 className="text-sm font-bold text-slate-800 mb-1">{c.type}</h4>
-                 <p className="text-[10px] text-slate-400 mb-4">Primary: {c.owner}</p>
-                 <button className="w-full py-1.5 bg-teal-50 text-teal-700 text-[11px] font-black rounded active:scale-95 transition-all">Access Details</button>
+                 <div>
+                    <h5 className="text-[12px] font-black text-slate-800 tracking-tight">{L.action}</h5>
+                    <p className="text-[9px] font-bold text-slate-400 tracking-widest mt-1">Target: {L.target}</p>
+                 </div>
+              </div>
+              <div className="text-right">
+                 <p className="text-[11px] font-black text-slate-600">{L.time}</p>
+                 <span className="text-[9px] font-bold uppercase text-teal-600 tracking-tighter">{L.status}</span>
+              </div>
+           </div>
+        ))}
+     </div>
+  </div>
+);
+
+const CollaborationView = () => (
+  <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 min-h-[600px]">
+     <div className="lg:col-span-2 space-y-8">
+        <h3 className="text-xl font-black text-slate-800 tracking-tighter uppercase italic tracking-widest">Shared Investigations</h3>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+           {[
+             { id: 'DF-0652', from: 'Inv. Sultana (DMP)', type: 'Log Defacement Trace', status: 'Collaborator' },
+             { id: 'DF-0711', from: 'Inv. Kabir (PCSWC)', type: 'IP Mapping Botnet', status: 'View Only' },
+           ].map((c, i) => (
+              <div key={i} className="bg-white p-8 rounded-[2.5rem] shadow-sm border border-slate-100 space-y-6 group hover:border-teal-300 transition-all">
+                 <div className="flex justify-between items-start mb-2">
+                    <span className="text-[10px] font-black text-slate-300 tracking-widest uppercase">{c.id}</span>
+                    <span className="px-2 py-0.5 bg-teal-50 text-teal-600 text-[9px] font-black rounded-lg uppercase tracking-widest">{c.status}</span>
+                 </div>
+                 <h4 className="text-base font-black text-slate-800 leading-tight italic uppercase tracking-tighter group-hover:text-teal-700 transition-colors">"{c.type}"</h4>
+                 <p className="text-[11px] font-bold text-slate-400 uppercase tracking-widest italic">Lead: {c.from}</p>
+                 <button className="w-full h-12 bg-teal-600 text-white text-[10px] font-black uppercase tracking-widest rounded-2xl shadow-xl shadow-teal-100 hover:bg-teal-700 active:scale-95 transition-all">Join Discussion</button>
               </div>
            ))}
         </div>
      </div>
-     <div className="bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col overflow-hidden">
-        <div className="p-4 border-b border-slate-100 bg-slate-50/50">
-           <h3 className="text-sm font-black text-slate-800 flex items-center gap-2 italic uppercase">
-             <MessageSquare className="w-4 h-4 text-teal-600" /> Collaboration Feed
+     <div className="bg-[#0F4C3A] rounded-[3rem] shadow-2xl flex flex-col overflow-hidden border border-white/5 relative">
+        <div className="p-8 border-b border-white/5 bg-black/20 flex items-center justify-between">
+           <h3 className="text-[11px] font-black text-white uppercase tracking-[0.3em] flex items-center gap-3 italic">
+             <MessageSquare className="w-4 h-4 text-teal-400 animate-pulse" /> Secure Comms
            </h3>
+           <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.8)]" />
         </div>
-        <div className="flex-1 p-4 space-y-4 overflow-y-auto">
-           {[
-             { user: 'Sultana', msg: 'Started investigation on the logs for DF-0652. Will update with findings.', time: '1h ago', side: 'left' },
-             { user: 'You', msg: 'Acknowledged. I will check the evidence bank for matching signatures.', time: '45m ago', side: 'right' },
-           ].map((m, i) => (
-              <div key={i} className={`flex flex-col ${m.side === 'right' ? 'items-end' : 'items-start'}`}>
-                 <div className={`max-w-[80%] p-3 rounded-2xl text-xs font-medium leading-relaxed ${
-                    m.side === 'right' ? 'bg-teal-600 text-white rounded-tr-none' : 'bg-slate-100 text-slate-800 rounded-tl-none'
-                 }`}>
-                    {m.msg}
-                 </div>
-                 <span className="text-[9px] font-bold text-slate-400 mt-1 uppercase tracking-widest">{m.user} • {m.time}</span>
+        <div className="flex-1 p-8 space-y-8 overflow-y-auto scrollbar-hide italic uppercase text-[11px]">
+           <div className="flex flex-col items-start gap-2">
+              <div className="max-w-[85%] bg-white/5 p-4 rounded-3xl rounded-tl-none border border-white/10 text-teal-50">
+                 Pattern discovered in DF-0891 logs matches VPC header data in DHAKA_NW_01. Please compare SHA signatures.
               </div>
-           ))}
+              <span className="text-[9px] font-black text-white/20 ml-1">Inv. Sultana • 10:20 AM</span>
+           </div>
+           <div className="flex flex-col items-end gap-2 text-right">
+              <div className="max-w-[85%] bg-teal-600 p-4 rounded-3xl rounded-tr-none text-white shadow-xl">
+                 Acknowledged. Uploading hash manifest to the shared locker now. Compare with EV-013.
+              </div>
+              <span className="text-[9px] font-black text-white/20 mr-1">You • 10:25 AM</span>
+           </div>
         </div>
-        <div className="p-4 border-t border-slate-100 bg-slate-50/50 flex gap-2">
-           <input type="text" placeholder="Type message..." className="flex-1 px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs" />
-           <button className="p-2 bg-teal-600 text-white rounded-lg hover:bg-teal-700 shadow-md transition-all active:scale-90">
-             <ChevronRight className="w-4 h-4" />
+        <div className="p-6 bg-black/40 flex gap-3 border-t border-white/5">
+           <input type="text" placeholder="Write message..." className="flex-1 h-12 bg-white/5 border border-white/10 rounded-2xl text-xs text-white px-5 outline-none focus:ring-1 focus:ring-teal-500/50 italic uppercase tracking-widest placeholder:text-white/20" />
+           <button className="w-12 h-12 bg-teal-600 text-white rounded-2xl flex items-center justify-center shadow-lg hover:bg-teal-500 transition-all">
+             <Send className="w-5 h-5 font-black" />
            </button>
         </div>
      </div>
   </div>
 );
 
-const PerformanceTab = () => {
-  const closedData = [
-    { month: 'Nov', cases: 2 }, { month: 'Dec', cases: 5 }, { month: 'Jan', cases: 8 },
-    { month: 'Feb', cases: 4 }, { month: 'Mar', cases: 6 }, { month: 'Apr', cases: 4 },
-  ];
+const PerformanceView = () => (
+  <div className="space-y-10 pb-20 animate-in fade-in duration-700 scrollbar-hide">
+     <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
+        {[
+          { label: 'Efficiency', value: '94%', icon: TrendingUp, color: 'text-teal-600', bg: 'bg-teal-50' },
+          { label: 'On-Time Fix', value: '87%', icon: Clock, color: 'text-blue-500', bg: 'bg-blue-50' },
+          { label: 'Integrity', value: '100%', icon: Shield, color: 'text-emerald-500', bg: 'bg-emerald-50' },
+          { label: 'Awards', value: '4', icon: Award, color: 'text-purple-500', bg: 'bg-purple-50' },
+        ].map((stat, i) => (
+           <div key={i} className="bg-white p-8 rounded-[2.5rem] border border-slate-100 shadow-sm flex flex-col items-center group hover:bg-slate-900 transition-all hover:scale-105 duration-300">
+              <div className={`w-14 h-14 rounded-2xl ${stat.bg} ${stat.color} flex items-center justify-center mb-6 group-hover:rotate-6 transition-transform`}>
+                 <stat.icon className="w-6 h-6" />
+              </div>
+              <h3 className="text-4xl font-black text-slate-800 mb-1 group-hover:text-white transition-colors">{stat.value}</h3>
+              <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest italic">{stat.label}</p>
+           </div>
+        ))}
+     </div>
 
-  return (
-    <div className="space-y-6 max-w-5xl mx-auto">
-       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          {[
-            { label: 'Efficiency Score', value: '92%', icon: <TrendingUp className="w-5 h-5" />, color: 'text-teal-600' },
-            { label: 'Integrity Rating', value: '100%', icon: <Shield className="w-5 h-5" />, color: 'text-emerald-600' },
-            { label: 'Avg Res. Time', value: '5.2d', icon: <Clock className="w-5 h-5" />, color: 'text-blue-600' },
-            { label: 'Commendations', value: '1', icon: <Award className="w-5 h-5" />, color: 'text-amber-600' },
-          ].map((s, i) => (
-             <div key={i} className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col items-center text-center">
-                <div className={`w-10 h-10 rounded-xl bg-slate-50 flex items-center justify-center mb-3 border border-slate-100 ${s.color}`}>
-                   {s.icon}
-                </div>
-                <p className={`text-2xl font-black ${s.color}`}>{s.value}</p>
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-1">{s.label}</p>
-             </div>
-          ))}
-       </div>
+     <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 h-[400px]">
+        <div className="bg-white p-10 rounded-[3rem] border border-slate-100 shadow-sm flex flex-col">
+           <h4 className="text-sm font-black text-slate-800 mb-8 uppercase tracking-[0.2em] italic">Output Statistics (INV-0042)</h4>
+           <div className="flex-1 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                 <AreaChart data={[
+                   { month: 'Jan', val: 5 }, { month: 'Feb', val: 7 }, { month: 'Mar', val: 4 }, { month: 'Apr', val: 9 }, { month: 'May', val: 12 }, { month: 'Jun', val: 8 },
+                 ]}>
+                    <defs>
+                      <linearGradient id="colorVal" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#0D9488" stopOpacity={0.3}/>
+                        <stop offset="95%" stopColor="#0D9488" stopOpacity={0}/>
+                      </linearGradient>
+                    </defs>
+                    <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fontSize: 10, fontWeight: 'bold', fill: '#94a3b8' }} />
+                    <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 10, fontWeight: 'bold', fill: '#94a3b8' }} />
+                    <RechartsTooltip contentStyle={{ borderRadius: '16px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }} />
+                    <Area type="monotone" dataKey="val" stroke="#0D9488" strokeWidth={4} fillOpacity={1} fill="url(#colorVal)" />
+                 </AreaChart>
+              </ResponsiveContainer>
+           </div>
+        </div>
 
-       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="bg-white p-8 rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
-             <h4 className="text-sm font-black text-slate-900 mb-8 uppercase tracking-widest">Cases Closed Trend</h4>
-             <div className="h-[240px] w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                   <BarChart data={closedData}>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
-                      <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fontSize: 11, fontWeight: 'bold', fill: '#94A3B8' }} />
-                      <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fontWeight: 'bold', fill: '#94A3B8' }} />
-                      <RechartsTooltip contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }} />
-                      <Bar dataKey="cases" fill="#0F4C3A" radius={[4, 4, 0, 0]} />
-                   </BarChart>
-                </ResponsiveContainer>
-             </div>
-          </div>
-          <div className="bg-white p-8 rounded-3xl border border-slate-200 shadow-sm space-y-6 overflow-hidden">
-             <h4 className="text-sm font-black text-slate-900 uppercase tracking-widest">Recent Commendation</h4>
-             <div className="p-6 bg-slate-50 rounded-2xl border border-slate-100 italic">
-                <p className="text-xs text-slate-600 leading-relaxed">"Inspector Rafiqul demonstrated exceptional technical precision in analyzing the SHA-256 signatures for the DF-0891 case, leading to a swift identification of the suspect's origin. Keep up the high standard."</p>
-                <div className="mt-4 flex items-center justify-between border-t border-slate-200 pt-4">
-                   <span className="text-[10px] font-black text-slate-400 uppercase">Supervisory Office</span>
-                   <span className="text-[10px] font-bold text-slate-500 italic">Received 12 Apr 2026</span>
-                </div>
-             </div>
-          </div>
-       </div>
-    </div>
-  );
-};
+        <div className="bg-[#0F4C3A] p-10 rounded-[3rem] shadow-2xl relative overflow-hidden flex flex-col justify-center text-center">
+           <div className="relative z-10 flex flex-col items-center">
+              <Award className="w-12 h-12 text-teal-400 mb-6" />
+              <h5 className="text-[10px] font-black text-teal-500 uppercase tracking-widest mb-4">Official Commendation</h5>
+              <p className="text-xl font-bold text-white mb-8 italic italic">
+                "Exemplary analysis of SHA-256 signatures for case DF-0891. Precision led directly to identification."
+              </p>
+              <div className="h-px w-20 bg-teal-500/30 mb-8" />
+              <p className="text-xs font-black text-teal-400 uppercase tracking-widest leading-none">CID Supervision Hub</p>
+           </div>
+        </div>
+     </div>
+  </div>
+);
 
 export default InvestigatorDashboard;
