@@ -17,10 +17,17 @@ import {
   X,
   FileText,
   Phone,
-  Layout
+  Layout,
+  LayoutDashboard,
+  LogOut,
+  HelpCircle,
+  Activity
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { motion, AnimatePresence } from 'motion/react';
+import { useNavigate } from 'react-router-dom';
+import { auth } from '../firebase';
+import { signOut } from 'firebase/auth';
 
 // --- TRANSLATIONS ---
 const translations = {
@@ -72,10 +79,16 @@ const translations = {
 
 const CitizenDashboard: React.FC = () => {
   const { profile } = useAuth();
+  const navigate = useNavigate();
   const [lang, setLang] = useState<'en' | 'bn'>('en');
   const [activePage, setActivePage] = useState('Home');
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const t = translations[lang];
+
+  const handleLogout = async () => {
+    await signOut(auth);
+    navigate('/');
+  };
 
   // Mock Notifications
   const [notifications, setNotifications] = useState([
@@ -84,56 +97,100 @@ const CitizenDashboard: React.FC = () => {
     { id: 3, title: 'Evidence Verified', msg: 'Evidence for case DF-2026-0712 has been successfully verified.', time: '1d ago', type: 'teal', unread: false },
   ]);
 
-  const navItems = [
-    { id: 'Home', label: t.navHome },
-    { id: 'Report', label: t.navReport },
-    { id: 'MyCases', label: t.navCases },
-    { id: 'Track', label: t.navTrack },
-    { id: 'Help', label: t.navHelp },
+const navItems = [
+    { id: 'Home', label: t.navHome, icon: LayoutDashboard },
+    { id: 'Report', label: t.navReport, icon: PlusCircle },
+    { id: 'MyCases', label: t.navCases, icon: Clock },
+    { id: 'Track', label: t.navTrack, icon: Search },
+    { id: 'Help', label: t.navHelp, icon: HelpCircle },
   ];
 
   return (
-    <div className="min-h-screen bg-white font-sans text-slate-900 pb-20">
-      {/* --- TOP NAVIGATION --- */}
-      <nav className="sticky top-0 z-50 bg-white border-b border-slate-100 shadow-sm px-4 h-16 flex items-center justify-between max-w-7xl mx-auto w-full">
-        <div className="flex flex-col">
-          <span className="text-xl font-black text-purple-600 tracking-tighter leading-none">DiForeCaMS</span>
-          <span className="text-[9px] text-slate-400 font-medium uppercase tracking-widest hidden sm:block">Bangladesh's Unified Cybercrime Portal</span>
-        </div>
-
-        <div className="flex items-center gap-2 sm:gap-6">
-          {/* Desktop Nav */}
-          <div className="hidden lg:flex items-center gap-6">
-            {navItems.map(item => (
-              <button 
-                key={item.id} 
-                onClick={() => setActivePage(item.id)}
-                className={`text-sm font-semibold transition-colors ${activePage === item.id ? 'text-purple-600' : 'text-slate-500 hover:text-purple-500'}`}
-              >
-                {item.label}
-              </button>
-            ))}
+    <div className="flex h-screen w-full bg-slate-50 font-sans text-slate-800 overflow-hidden">
+      {/* Sidebar */}
+      <aside className="w-[260px] bg-[#0F4C3A] flex flex-col flex-shrink-0 z-20 shadow-xl">
+        <div 
+          onClick={() => setActivePage('Home')}
+          className="p-6 flex flex-col gap-1 border-b border-white/5 bg-black/10 text-center items-center cursor-pointer hover:bg-black/20 transition-all"
+        >
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="w-6 h-6 text-teal-400" />
+            <h1 className="text-white font-black text-xl tracking-tighter">CyberGuard</h1>
           </div>
+          <span className="text-[9px] text-teal-400/60 font-black uppercase tracking-[0.2em] leading-none">Citizen Safety Portal</span>
+        </div>
+        
+        <nav className="flex-1 py-6 space-y-1 overflow-y-auto scrollbar-hide">
+          {navItems.map(item => {
+            const Icon = item.icon;
 
-          <div className="flex items-center gap-3">
-            {/* Lang Toggle */}
-            <button 
-              onClick={() => setLang(l => l === 'en' ? 'bn' : 'en')}
-              className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-50 text-[10px] font-bold text-slate-600 border border-slate-200 hover:bg-slate-100 transition-all uppercase"
-            >
-              <Globe className="w-3 h-3" />
-              {lang === 'en' ? 'বাংলা' : 'English'}
-            </button>
+            return (
+              <button
+                key={item.id}
+                onClick={() => setActivePage(item.id)}
+                className={`w-full flex items-center justify-between px-6 py-4 text-xs transition-all group ${
+                  activePage === item.id 
+                  ? 'bg-white/10 text-teal-300 border-r-4 border-teal-400' 
+                  : 'text-teal-50/40 hover:text-white hover:bg-white/5'
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <Icon className={`w-4 h-4 transition-transform ${activePage === item.id ? 'text-teal-400' : ''}`} />
+                  <span className="font-bold tracking-tight uppercase tracking-widest">{item.label}</span>
+                </div>
+              </button>
+            );
+          })}
+        </nav>
+        
+        <div className="p-6 border-t border-white/5 space-y-4">
+          <button 
+            onClick={() => setLang(l => l === 'en' ? 'bn' : 'en')}
+            className="w-full flex items-center gap-3 px-4 py-2 rounded-xl bg-black/20 text-[10px] font-black text-teal-400 uppercase tracking-widest hover:bg-black/30 transition-all border border-white/5"
+          >
+            <Globe className="w-4 h-4" />
+            {lang === 'en' ? 'বাংলা' : 'English'}
+          </button>
 
+          <div className="bg-black/20 p-3 rounded-2xl flex items-center gap-3">
+             <div className="w-8 h-8 rounded-lg bg-teal-800 flex items-center justify-center text-teal-400 font-black border border-teal-700">
+               {profile?.displayName?.charAt(0) || 'U'}
+             </div>
+             <div className="overflow-hidden">
+                <p className="text-[11px] font-black text-white truncate leading-tight">{profile?.displayName || 'User'}</p>
+                <p className="text-[9px] font-bold text-teal-500 truncate opacity-60 uppercase">Citizen User</p>
+             </div>
+          </div>
+          <button onClick={handleLogout} className="flex items-center gap-2 text-teal-100/40 hover:text-white text-[10px] font-black uppercase tracking-widest transition-all w-full px-2 py-2">
+            <LogOut className="w-3.5 h-3.5 rotate-180" />
+            <span>Sign Out</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content Area */}
+      <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
+        {/* Header */}
+        <header className="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-8 flex-shrink-0 z-10 shadow-sm">
+          <div className="flex items-center gap-4">
+            <div className="p-2 bg-teal-600 rounded-xl text-white shadow-lg">
+              <ShieldCheck className="w-5 h-5" />
+            </div>
+            <h2 className="text-xl font-black text-slate-800 tracking-tighter uppercase tracking-widest leading-none">
+              Portal
+            </h2>
+          </div>
+          
+          <div className="flex items-center gap-6">
             {/* Notifications */}
             <div className="relative">
               <button 
                 onClick={() => setNotificationsOpen(!notificationsOpen)}
-                className="p-2 text-slate-500 hover:bg-slate-100 rounded-full transition-all relative"
+                className="p-2.5 text-slate-400 hover:text-teal-600 hover:bg-teal-50 rounded-2xl transition-all relative"
               >
                 <Bell className="w-5 h-5" />
                 {notifications.some(n => n.unread) && (
-                  <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-orange-500 rounded-full ring-2 ring-white"></span>
+                  <span className="absolute top-2.5 right-2.5 w-2.5 h-2.5 bg-orange-500 rounded-full ring-4 ring-white"></span>
                 )}
               </button>
               
@@ -145,20 +202,20 @@ const CitizenDashboard: React.FC = () => {
                       initial={{ opacity: 0, y: 10, scale: 0.95 }}
                       animate={{ opacity: 1, y: 0, scale: 1 }}
                       exit={{ opacity: 0, y: 10, scale: 0.95 }}
-                      className="absolute right-0 mt-2 w-80 bg-white rounded-2xl shadow-2xl border border-slate-100 z-50 overflow-hidden"
+                      className="absolute right-0 mt-2 w-80 bg-white rounded-3xl shadow-2xl border border-slate-100 z-50 overflow-hidden"
                     >
-                      <div className="p-4 border-b border-slate-50 flex justify-between items-center bg-slate-50/50">
-                        <span className="text-sm font-bold">Notifications</span>
-                        <button className="text-[10px] font-bold text-purple-600 hover:underline">Mark all as read</button>
+                      <div className="p-5 border-b border-slate-50 flex justify-between items-center bg-slate-50/50">
+                        <span className="text-xs font-black uppercase tracking-widest italic">Notifications</span>
+                        <button className="text-[9px] font-black text-teal-600 hover:underline uppercase tracking-widest">Clear</button>
                       </div>
-                      <div className="max-h-[320px] overflow-y-auto">
+                      <div className="max-h-[320px] overflow-y-auto scrollbar-hide">
                         {notifications.map(n => (
-                          <div key={n.id} className={`p-4 border-b border-slate-50 flex gap-3 hover:bg-slate-50 transition-colors cursor-pointer ${n.unread ? 'bg-purple-50/30 border-l-4 border-l-purple-500' : ''}`}>
-                            <div className={`w-2 h-2 mt-1.5 rounded-full flex-shrink-0 ${n.type === 'orange' ? 'bg-orange-500' : n.type === 'blue' ? 'bg-blue-500' : 'bg-teal-500'}`} />
+                          <div key={n.id} className={`p-4 border-b border-slate-50 flex gap-4 hover:bg-slate-50 transition-colors cursor-pointer ${n.unread ? 'bg-teal-50/30' : ''}`}>
+                            <div className={`w-1.5 h-1.5 mt-1.5 rounded-full flex-shrink-0 ${n.type === 'orange' ? 'bg-orange-500' : n.type === 'blue' ? 'bg-blue-500' : 'bg-teal-500'}`} />
                             <div className="flex-1">
-                              <p className={`text-xs ${n.unread ? 'font-bold text-slate-800' : 'text-slate-600'}`}>{n.title}</p>
-                              <p className="text-[11px] text-slate-500 line-clamp-2 mt-0.5">{n.msg}</p>
-                              <span className="text-[10px] text-slate-400 mt-1 block">{n.time}</span>
+                              <p className={`text-[11px] uppercase tracking-tight leading-none ${n.unread ? 'font-black text-slate-800' : 'font-bold text-slate-500'}`}>{n.title}</p>
+                              <p className="text-[10px] text-slate-400 mt-1 leading-normal italic">{n.msg}</p>
+                              <span className="text-[9px] font-bold text-slate-300 mt-2 block uppercase tracking-widest">{n.time}</span>
                             </div>
                           </div>
                         ))}
@@ -168,43 +225,51 @@ const CitizenDashboard: React.FC = () => {
                 )}
               </AnimatePresence>
             </div>
-
-            {/* Profile */}
-            <div className="flex items-center gap-2 pl-2 border-l border-slate-200">
-              <div className="w-8 h-8 rounded-full bg-purple-100 flex items-center justify-center text-purple-600 font-bold text-xs">
-                {profile?.displayName?.charAt(0) || 'F'}
-              </div>
-              <span className="text-xs font-bold text-slate-700 hidden sm:block">{profile?.displayName?.split(' ')[0] || 'Fahmida'}</span>
+            
+            <div className="w-10 h-10 rounded-2xl bg-teal-600 flex items-center justify-center text-white font-black shadow-lg shadow-teal-100 uppercase">
+              {profile?.displayName?.charAt(0) || 'U'}
             </div>
           </div>
-        </div>
-      </nav>
+        </header>
 
-      {/* --- CONTENT AREA --- */}
-      <main className="max-w-7xl mx-auto px-4 py-8">
-        {activePage === 'Home' && <HomePage t={t} setActivePage={setActivePage} />}
-        {activePage === 'Report' && <ReportPage t={t} setActivePage={setActivePage} />}
-        {activePage === 'MyCases' && <MyCasesPage t={t} />}
-        {activePage === 'Track' && <TrackPage t={t} />}
-        {activePage === 'Help' && <HelpPage t={t} />}
+        {/* Dynamic Content */}
+        <div className="flex-1 overflow-auto bg-slate-50/50 p-8 scrollbar-hide relative">
+          <div className="max-w-[1000px] mx-auto h-full">
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={activePage}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                transition={{ duration: 0.2 }}
+                className="h-full"
+              >
+                {activePage === 'Home' && <HomePage t={t} setActivePage={setActivePage} />}
+                {activePage === 'Report' && <ReportPage t={t} setActivePage={setActivePage} />}
+                {activePage === 'MyCases' && <MyCasesPage t={t} />}
+                {activePage === 'Track' && <TrackPage t={t} />}
+                {activePage === 'Help' && <HelpPage t={t} />}
+              </motion.div>
+            </AnimatePresence>
+          </div>
+        </div>
       </main>
 
-      {/* Mobile Sticky Nav Tabs */}
-      <div className="lg:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-100 flex justify-around items-center h-16 z-40 px-2">
-        {navItems.map(item => (
-          <button 
-            key={item.id} 
-            onClick={() => setActivePage(item.id)}
-            className={`flex flex-col items-center gap-1 min-w-[64px] ${activePage === item.id ? 'text-purple-600' : 'text-slate-400'}`}
-          >
-            {item.id === 'Home' && <LayoutDashboard className="w-5 h-5" />}
-            {item.id === 'Report' && <PlusCircle className="w-5 h-5" />}
-            {item.id === 'MyCases' && <Clock className="w-5 h-5" />}
-            {item.id === 'Track' && <Search className="w-5 h-5" />}
-            {item.id === 'Help' && <MessageSquare className="w-5 h-5" />}
-            <span className="text-[10px] font-medium leading-none">{item.label}</span>
-          </button>
-        ))}
+      {/* Mobile Sticky Nav Tabs (Optional, keeping for accessibility but standardizing style) */}
+      <div className="lg:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-100 flex justify-around items-center h-16 z-40 px-2 shadow-[0_-10px_20px_rgba(0,0,0,0.02)]">
+        {navItems.map(item => {
+           const Icon = item.icon;
+           return (
+            <button 
+              key={item.id} 
+              onClick={() => setActivePage(item.id)}
+              className={`flex flex-col items-center gap-1 min-w-[64px] transition-all ${activePage === item.id ? 'text-teal-600 scale-110' : 'text-slate-400'}`}
+            >
+              <Icon className="w-5 h-5" />
+              <span className="text-[10px] font-black uppercase tracking-tighter">{item.label}</span>
+            </button>
+           );
+        })}
       </div>
     </div>
   );
@@ -709,8 +774,7 @@ const HelpPage: React.FC<{ t: any }> = ({ t }) => {
   );
 };
 
-const LayoutDashboard = ({ className }: any) => (
-  <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path></svg>
-);
+// Remove local LayoutDashboard definition to fix conflict with Lucide import
+
 
 export default CitizenDashboard;

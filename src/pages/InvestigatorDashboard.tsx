@@ -3,7 +3,7 @@ import {
   Bell, Search, Briefcase, LayoutDashboard, Shield, Clock, Users, Activity, 
   LogOut, ChevronRight, ShieldAlert, FileText, MessageSquare, CheckCircle2, 
   AlertCircle, Download, Share2, TrendingUp, Award, Eye, Plus, Send, 
-  MoreVertical, Check, Filter, Zap, Info, FileSearch, ExternalLink, Lock, Unlock, Hash
+  MoreVertical, Check, Filter, Zap, Info, FileSearch, ExternalLink, Lock, Unlock, Hash, ShieldCheck
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
@@ -72,9 +72,15 @@ const InvestigatorDashboard = () => {
   return (
     <div className="flex h-screen w-full bg-slate-50 font-sans text-slate-800 overflow-hidden">
       {/* Sidebar */}
-      <aside className="w-[200px] bg-[#0F4C3A] flex flex-col flex-shrink-0 z-20 shadow-xl">
-        <div className="p-6 flex flex-col gap-1 border-b border-white/5 bg-black/10">
-          <h1 className="text-white font-black text-xl tracking-tighter">DiForeCaMS</h1>
+      <aside className="w-[260px] bg-[#0F4C3A] flex flex-col flex-shrink-0 z-20 shadow-xl">
+        <div 
+          onClick={() => setActiveTab('Overview')}
+          className="p-6 flex flex-col gap-1 border-b border-white/5 bg-black/10 cursor-pointer hover:bg-black/20 transition-all"
+        >
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="w-6 h-6 text-teal-400" />
+            <h1 className="text-white font-black text-xl tracking-tighter">CyberGuard</h1>
+          </div>
           <span className="text-[10px] text-teal-400 font-black uppercase tracking-[0.2em] leading-none">Investigator Portal</span>
         </div>
         

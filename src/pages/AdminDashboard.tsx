@@ -42,9 +42,12 @@ const AdminDashboard = () => {
     <div className="flex h-screen w-full bg-slate-50 font-sans text-slate-900 overflow-hidden">
       {/* Sidebar */}
       <aside className="w-[220px] bg-[#0F172A] flex flex-col flex-shrink-0 relative z-10 transition-all duration-300">
-        <div className="p-4 flex items-center gap-2 border-b border-white/10">
-          <Shield className="w-6 h-6 text-blue-500" />
-          <h1 className="text-white font-bold text-lg tracking-tight">DiForeCaMS</h1>
+        <div className="p-4 flex flex-col gap-1 border-b border-white/10">
+          <div className="flex items-center gap-2">
+            <Shield className="w-6 h-6 text-blue-500" />
+            <h1 className="text-white font-bold text-xl tracking-tight">CyberGuard</h1>
+          </div>
+          <span className="text-[10px] text-blue-500/50 font-black uppercase tracking-widest leading-none">Admin Control</span>
         </div>
         
         <nav className="flex-1 py-4 space-y-1 overflow-y-auto">

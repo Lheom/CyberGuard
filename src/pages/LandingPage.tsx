@@ -95,40 +95,34 @@ const LandingPage: React.FC = () => {
             <span>Official Cybercrime Response Platform</span>
           </div>
           <h1 className="text-5xl md:text-7xl font-bold tracking-tight text-white">
-            CyberGuard: <span className="text-primary">Unified Forensics</span> System
+            CyberGuard: <span className="text-primary italic">Unified Portal</span>
           </h1>
-          <p className="text-xl text-white/60 max-w-2xl mx-auto">
-            CyberGuard: A Unified Digital Forensics Case Management System for reporting, evidence management, and investigation tracking.
+          <p className="text-xl text-white/60 max-w-2xl mx-auto font-medium">
+            A Unified Digital Forensics and Case Management System for reporting, evidence management, and real-time investigation tracking.
           </p>
           <div className="flex flex-wrap justify-center gap-4 pt-4">
             {user ? (
-              <Button size="lg" className="px-8 h-14 text-lg rounded-xl shadow-lg shadow-primary/20" onClick={() => navigate('/dashboard?new_case=true')}>
-                Report a Cybercrime
+              <Button size="lg" className="px-8 h-14 text-lg rounded-xl shadow-lg shadow-primary/20 font-bold" onClick={() => navigate('/citizen')}>
+                Dashboard
               </Button>
             ) : (
               <AuthModal 
                 defaultMode="signup"
                 trigger={
-                  <Button size="lg" className="px-8 h-14 text-lg rounded-xl shadow-lg shadow-primary/20">
-                    Report a Cybercrime
+                  <Button size="lg" className="px-8 h-14 text-lg rounded-xl shadow-lg shadow-primary/20 font-bold">
+                    Join CyberGuard
                   </Button>
                 } 
               />
             )}
-            {user ? (
-              <Button size="lg" variant="outline" className="px-8 h-14 text-lg rounded-xl border-white/10 bg-white/5 hover:bg-white/10 text-white" onClick={() => navigate('/dashboard')}>
-                Track Complaint
-              </Button>
-            ) : (
-              <AuthModal 
-                defaultMode="login"
-                trigger={
-                  <Button size="lg" variant="outline" className="px-8 h-14 text-lg rounded-xl border-white/10 bg-white/5 hover:bg-white/10 text-white">
-                    Track Complaint
-                  </Button>
-                } 
-              />
-            )}
+            <Button 
+              size="lg" 
+              variant="outline" 
+              className="px-8 h-14 text-lg rounded-xl border-white/10 bg-white/5 hover:bg-white/10 text-white font-bold" 
+              onClick={() => navigate('/awareness')}
+            >
+              Awareness Portal
+            </Button>
           </div>
         </motion.div>
 
