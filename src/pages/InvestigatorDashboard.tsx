@@ -174,9 +174,7 @@ const InvestigatorDashboard = () => {
                )}
                {activeTab === 'Case Workbench' && (
                  <motion.div key="workbench" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="h-full">
-                   <CaseWorkbenchView 
-                     cases={cases} 
-                     selectedId={selectedCaseId} 
+                   <CaseWorkbenchView cases={cases} setCases={setCases} selectedId={selectedCaseId} 
                      setSelectedId={setSelectedCaseId} 
                      showToast={showToast}
                    />
@@ -307,7 +305,7 @@ const MyCasesView = ({ cases, setCases, onOpenCase, showToast }: any) => {
   );
 };
 
-const CaseWorkbenchView = ({ cases, selectedId, setSelectedId, showToast }: any) => {
+const CaseWorkbenchView = ({ cases, setCases, selectedId, setSelectedId, showToast }: any) => {
   const [activeWorkTab, setActiveWorkTab] = useState('Overview');
   const activeCase = cases.find((c: any) => c.id === (selectedId || cases[0]?.id)) || cases[0];
 

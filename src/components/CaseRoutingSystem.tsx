@@ -127,28 +127,45 @@ interface CaseRoutingSystemProps {
 
 // --- ADMIN VIEW ---
 const AdminView = () => {
-  const [feed, setFeed] = useState(MOCK_DECISIONS.slice(0, 3));
+  const [allDecisions, setAllDecisions] = useState(MOCK_DECISIONS);
+  const [feed, setFeed] = useState(allDecisions.slice(0, 3));
+  const [reroutes, setReroutes] = useState(MOCK_REROUTES);
   const [selectedCase, setSelectedCase] = useState<any>(null);
   const [showOverrideModal, setShowOverrideModal] = useState(false);
   const [showRuleModal, setShowRuleModal] = useState(false);
-  const [toast, setToast] = useState('');
+  const [toastMsg, setToastMsg] = useState('');
 
   // Live feed rotation
   useEffect(() => {
     let i = 3;
     const interval = setInterval(() => {
       setFeed(prev => {
-        const next = [MOCK_DECISIONS[i % MOCK_DECISIONS.length], ...prev.slice(0, 2)];
+        const next = [allDecisions[i % allDecisions.length], ...prev.slice(0, 2)];
         i++;
         return next;
       });
     }, 6000);
     return () => clearInterval(interval);
-  }, []);
+  }, [allDecisions]);
 
   const fireToast = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(''), 3000);
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg(''), 3000);
+  };
+
+  const handleApproveReroute = (reqId: string) => {
+    fireToast(`Re-route Approved for ${reqId}`);
+    setReroutes(prev => prev.filter(r => r.caseId !== reqId));
+  };
+
+  const handleRejectReroute = (reqId: string) => {
+    fireToast('Re-route Rejected');
+    setReroutes(prev => prev.filter(r => r.caseId !== reqId));
+  };
+
+  const handleFlagCase = (caseId: string) => {
+    setAllDecisions(prev => prev.map(d => d.caseId === caseId ? { ...d, decision: 'MANUAL_REVIEW' } : d));
+    fireToast(`${caseId} flagged for review`);
   };
 
   return (
@@ -223,34 +240,36 @@ const AdminView = () => {
       </div>
 
       {/* Re-route request queue */}
-      {MOCK_REROUTES.length > 0 && (
+      {reroutes.length > 0 && (
         <div className="bg-white p-8 rounded-[3rem] border border-amber-200 shadow-sm relative overflow-hidden">
           <div className="absolute top-0 right-0 p-8 opacity-5"><AlertTriangle className="w-32 h-32 text-amber-500" /></div>
           <div className="relative z-10 space-y-6">
             <h4 className="text-[10px] font-black text-amber-600 uppercase tracking-widest flex items-center gap-2">
-              <AlertCircle className="w-4 h-4" /> Pending Re-route Requests ({MOCK_REROUTES.length})
+              <AlertCircle className="w-4 h-4" /> Pending Re-route Requests ({reroutes.length})
             </h4>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {MOCK_REROUTES.map((req, i) => (
-                <div key={i} className="bg-amber-50/50 p-6 rounded-3xl border border-amber-100 flex flex-col justify-between">
-                   <div className="space-y-4">
-                     <div className="flex items-center justify-between">
-                       <span className="text-sm font-black text-slate-800">{req.caseId}</span>
-                       <span className={`text-[10px] font-black px-2 py-1 rounded-md uppercase ${req.flagCount >= 3 ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700'}`}>
-                         {req.flagCount} Inv. Flags
-                       </span>
+              <AnimatePresence>
+                {reroutes.map((req, i) => (
+                  <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95 }} key={req.caseId} className="bg-amber-50/50 p-6 rounded-3xl border border-amber-100 flex flex-col justify-between">
+                     <div className="space-y-4">
+                       <div className="flex items-center justify-between">
+                         <span className="text-sm font-black text-slate-800">{req.caseId}</span>
+                         <span className={`text-[10px] font-black px-2 py-1 rounded-md uppercase ${req.flagCount >= 3 ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700'}`}>
+                           {req.flagCount} Inv. Flags
+                         </span>
+                       </div>
+                       <div className="flex items-center gap-2 text-xs font-bold text-slate-600">
+                         <span className="line-through opacity-60">{req.currentAgency}</span> <ArrowRight className="w-3 h-3 text-slate-400" /> <span className="text-teal-700">{req.targetAgency}</span>
+                       </div>
+                       <p className="text-xs text-slate-600 italic bg-white p-3 rounded-xl border border-white/40">"{req.reason}"</p>
                      </div>
-                     <div className="flex items-center gap-2 text-xs font-bold text-slate-600">
-                       <span className="line-through opacity-60">{req.currentAgency}</span> <ArrowRight className="w-3 h-3 text-slate-400" /> <span className="text-teal-700">{req.targetAgency}</span>
+                     <div className="flex gap-3 mt-6">
+                        <button onClick={() => handleApproveReroute(req.caseId)} className="flex-1 bg-teal-600 text-white font-black uppercase tracking-widest text-[10px] py-3 rounded-2xl hover:bg-teal-700 hover:scale-105 transition-all">APPROVE</button>
+                        <button onClick={() => handleRejectReroute(req.caseId)} className="flex-1 bg-transparent border-2 border-red-200 text-red-600 font-black uppercase tracking-widest text-[10px] py-3 rounded-2xl hover:bg-red-50 hover:border-red-300 transition-all">REJECT</button>
                      </div>
-                     <p className="text-xs text-slate-600 italic bg-white p-3 rounded-xl border border-white/40">"{req.reason}"</p>
-                   </div>
-                   <div className="flex gap-3 mt-6">
-                      <button onClick={() => fireToast(`Re-route Approved for ${req.caseId}`)} className="flex-1 bg-teal-600 text-white font-black uppercase tracking-widest text-[10px] py-3 rounded-2xl hover:bg-teal-700 hover:scale-105 transition-all">APPROVE</button>
-                      <button onClick={() => fireToast('Re-route Rejected')} className="flex-1 bg-transparent border-2 border-red-200 text-red-600 font-black uppercase tracking-widest text-[10px] py-3 rounded-2xl hover:bg-red-50 hover:border-red-300 transition-all">REJECT</button>
-                   </div>
-                </div>
-              ))}
+                  </motion.div>
+                ))}
+              </AnimatePresence>
             </div>
           </div>
         </div>
@@ -272,7 +291,7 @@ const AdminView = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-50 text-sm font-medium text-slate-700">
-              {MOCK_DECISIONS.map((d, i) => (
+              {allDecisions.map((d, i) => (
                 <tr key={i} className="hover:bg-slate-50 transition-colors">
                   <td className="py-4 px-4 font-black font-mono text-slate-800">{d.caseId}</td>
                   <td className="py-4 px-4">{d.crimeType}</td>
@@ -287,9 +306,9 @@ const AdminView = () => {
                   </td>
                   <td className="py-4 px-4 text-right space-x-2">
                     {d.decision === 'AUTO_ROUTED' && (
-                      <button onClick={() => fireToast(`${d.caseId} flagged for review`)} className="px-3 py-1.5 bg-amber-50 text-amber-700 text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-amber-100 transition-colors">FLAG</button>
+                      <button onClick={() => handleFlagCase(d.caseId)} className="px-3 py-1.5 bg-amber-50 text-amber-700 text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-amber-100 transition-colors">FLAG</button>
                     )}
-                    <button onClick={() => setShowOverrideModal(true)} className="px-3 py-1.5 bg-purple-50 text-purple-700 text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-purple-100 transition-colors">OVERRIDE</button>
+                    <button onClick={() => { setSelectedCase(d); setShowOverrideModal(true); }} className="px-3 py-1.5 bg-purple-50 text-purple-700 text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-purple-100 transition-colors">OVERRIDE</button>
                     <button onClick={() => setSelectedCase(d)} className="px-3 py-1.5 bg-teal-50 text-teal-700 text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-teal-100 transition-colors">BREAKDOWN</button>
                   </td>
                 </tr>
@@ -384,10 +403,59 @@ const AdminView = () => {
           </div>
         )}
 
+        {/* Override Modal */}
+        {showOverrideModal && selectedCase && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" onClick={() => setShowOverrideModal(false)} />
+            <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} className="bg-white w-full max-w-lg rounded-[3rem] p-8 shadow-2xl relative z-10 border border-slate-100 flex flex-col">
+              <h3 className="text-xl font-black text-slate-800 uppercase tracking-tighter mb-4">Manual Routing Override</h3>
+              <p className="text-xs text-slate-500 font-medium mb-8">Force a specific agency assignment for <strong>{selectedCase.caseId}</strong>. This bypasses the AI routing decision entirely.</p>
+              
+              <div className="space-y-4 mb-8">
+                {MOCK_AGENCIES.map((ag, i) => (
+                  <button key={i} onClick={() => {
+                    setAllDecisions(prev => prev.map(d => d.caseId === selectedCase.caseId ? { ...d, assignedAgency: ag.name, decision: 'MANUAL_REVIEW', isOverridden: true } : d));
+                    fireToast(`Case routed to ${ag.name}`);
+                    setShowOverrideModal(false);
+                  }} className={`w-full text-left p-4 rounded-3xl border-2 transition-all ${selectedCase.assignedAgency === ag.name ? 'border-teal-500 bg-teal-50 text-teal-900' : 'border-slate-100 hover:border-slate-300'}`}>
+                    <h5 className="font-black uppercase tracking-tight text-sm">{ag.name}</h5>
+                  </button>
+                ))}
+              </div>
+              <button onClick={() => setShowOverrideModal(false)} className="w-full py-4 text-[10px] font-black uppercase tracking-widest text-slate-400 hover:text-slate-600 transition-colors">Cancel Override</button>
+            </motion.div>
+          </div>
+        )}
+
+        {/* Rule Modal */}
+        {showRuleModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" onClick={() => setShowRuleModal(false)} />
+            <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} className="bg-white w-full max-w-lg rounded-[3rem] p-8 shadow-2xl relative z-10 border border-slate-100 flex flex-col">
+              <h3 className="text-xl font-black text-slate-800 uppercase tracking-tighter mb-4">Add Routing Rule</h3>
+              <p className="text-xs text-slate-500 font-medium mb-8">Define a new heuristic rule for the AI routing engine.</p>
+              
+              <div className="space-y-4 mb-8 text-sm font-medium">
+                <input type="text" placeholder="Rule Name (e.g., HIGH_VALUE_FRAUD)" className="w-full p-4 rounded-2xl border border-slate-200 outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-50" />
+                <select className="w-full p-4 rounded-2xl border border-slate-200 outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-50 text-slate-600 bg-white">
+                  <option value="">Select Target Agency</option>
+                  {MOCK_AGENCIES.map(a => <option key={a.name} value={a.name}>{a.name}</option>)}
+                </select>
+                <textarea placeholder="Description or Logic Condition" rows={3} className="w-full p-4 rounded-2xl border border-slate-200 outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-50 resize-none"></textarea>
+              </div>
+              <button onClick={() => {
+                fireToast('New rule added successfully. Re-evaluating...');
+                setShowRuleModal(false);
+              }} className="w-full py-4 text-[10px] font-black uppercase tracking-widest text-white bg-teal-600 hover:bg-teal-700 rounded-2xl transition-all shadow-md">Create Rule</button>
+              <button onClick={() => setShowRuleModal(false)} className="w-full mt-4 py-2 text-[10px] font-black uppercase tracking-widest text-slate-400 hover:text-slate-600 transition-colors">Cancel</button>
+            </motion.div>
+          </div>
+        )}
+
         {/* Global Toast */}
-        {toast && (
+        {toastMsg && (
           <motion.div initial={{ opacity: 0, y: 50 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.9 }} className="fixed bottom-10 left-1/2 -translate-x-1/2 z-[100] px-6 py-3 bg-slate-900 text-white text-sm font-black uppercase tracking-widest rounded-full shadow-2xl">
-            {toast}
+            {toastMsg}
           </motion.div>
         )}
       </AnimatePresence>
