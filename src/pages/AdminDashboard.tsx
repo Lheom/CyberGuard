@@ -5,11 +5,13 @@ import {
   LineChart, Line, XAxis, YAxis, CartesianGrid
 } from 'recharts';
 import {
-  Bell, LayoutDashboard, Briefcase, Activity, Users, Shield, FileText, ActivitySquare, Settings, LogOut
+  Bell, LayoutDashboard, Briefcase, Activity, Users, Shield, FileText, ActivitySquare, Settings, LogOut, Globe
 } from 'lucide-react';
 import { signOut } from 'firebase/auth';
 import { auth } from '../firebase';
 import { useNavigate } from 'react-router-dom';
+import CaseRoutingSystem from '../components/CaseRoutingSystem';
+import { toast } from 'sonner';
 
 const AdminDashboard = () => {
   const { profile } = useAuth();
@@ -90,8 +92,17 @@ const AdminDashboard = () => {
               <Bell className="w-5 h-5" />
               <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full"></span>
             </button>
+            <button onClick={() => navigate('/awareness')} className="p-2 text-slate-400 hover:text-blue-600 transition-colors tooltip-trigger" title="Cyber Awareness">
+              <Globe className="w-5 h-5" />
+            </button>
+            <button className="p-2 text-slate-400 hover:text-blue-600 transition-colors tooltip-trigger" title="Settings">
+              <Settings className="w-5 h-5" />
+            </button>
+            <button onClick={handleLogout} className="p-2 text-slate-400 hover:text-red-600 transition-colors tooltip-trigger" title="Sign Out">
+              <LogOut className="w-5 h-5" />
+            </button>
             
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 border-l border-slate-200 pl-6">
               <div className="text-right hidden sm:block">
                 <p className="text-sm font-bold text-slate-900 leading-tight">{profile?.displayName || 'Admin User'}</p>
                 <p className="text-xs text-blue-600 font-medium">System Administrator</p>
@@ -108,7 +119,7 @@ const AdminDashboard = () => {
           <div className="max-w-[1600px] mx-auto w-full h-full pb-20">
             {activeTab === 'Overview' && <OverviewTab />}
             {activeTab === 'Case Management' && <CaseManagementTab />}
-            {activeTab === 'AI Routing Monitor' && <AIRoutingMonitorTab />}
+            {activeTab === 'AI Routing Monitor' && <CaseRoutingSystem role="admin" />}
             {activeTab === 'User Management' && <UserManagementTab />}
             {activeTab === 'Evidence Vault' && <EvidenceVaultTab />}
             {activeTab === 'Audit Logs' && <AuditLogsTab />}
@@ -328,7 +339,13 @@ const CaseManagementTab = () => {
         </div>
         
         {selectedRows.size > 0 && (
-          <button className="w-full sm:w-auto px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors shadow-sm">
+          <button 
+            onClick={() => {
+              toast.success(`Assigned investigators to ${selectedRows.size} cases`);
+              setSelectedRows(new Set());
+            }}
+            className="w-full sm:w-auto px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors shadow-sm"
+          >
             Assign Investigator ({selectedRows.size})
           </button>
         )}
@@ -478,7 +495,10 @@ const CaseManagementTab = () => {
 
               <div>
                 <h4 className="text-sm font-bold text-slate-900 mb-2">Assignment</h4>
-                <select className="w-full p-2.5 border border-slate-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-blue-500 outline-none">
+                <select 
+                  onChange={(e) => toast.success(`Assigned to ${e.target.value}`)}
+                  className="w-full p-2.5 border border-slate-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-blue-500 outline-none"
+                >
                   <option>Inspector Rahman (CID)</option>
                   <option>Inspector Kabir (DMP)</option>
                   <option>Reassign to different agency...</option>
@@ -489,14 +509,27 @@ const CaseManagementTab = () => {
                 <h4 className="text-sm font-bold text-slate-900 mb-2">Admin Internal Notes</h4>
                 <textarea className="w-full p-3 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500" rows={3} placeholder="Add a note..."></textarea>
                 <div className="flex justify-end mt-2">
-                  <button className="px-4 py-1.5 bg-slate-900 text-white text-sm rounded hover:bg-slate-800 transition-colors">Save Note</button>
+                  <button onClick={() => toast.success('Note saved successfully.')} className="px-4 py-1.5 bg-slate-900 text-white text-sm rounded hover:bg-slate-800 transition-colors">Save Note</button>
                 </div>
               </div>
 
             </div>
             <div className="p-4 border-t border-slate-200 bg-slate-50 flex gap-3">
-              <button className="flex-1 py-2.5 bg-red-100 text-red-700 font-bold rounded-lg border border-red-200 hover:bg-red-200 transition-colors text-sm">Escalate Case</button>
-              <button className="flex-1 py-2.5 bg-slate-900 text-white font-bold rounded-lg hover:bg-slate-800 transition-colors text-sm">Close Case</button>
+              <button 
+                onClick={() => toast.error(`Case ${selectedCase.id} escalated!`)}
+                className="flex-1 py-2.5 bg-red-100 text-red-700 font-bold rounded-lg border border-red-200 hover:bg-red-200 transition-colors text-sm"
+              >
+                Escalate Case
+              </button>
+              <button 
+                onClick={() => {
+                  toast.success(`Case ${selectedCase.id} closed`);
+                  setSelectedCase(null);
+                }}
+                className="flex-1 py-2.5 bg-slate-900 text-white font-bold rounded-lg hover:bg-slate-800 transition-colors text-sm"
+              >
+                Close Case
+              </button>
             </div>
           </div>
         </div>

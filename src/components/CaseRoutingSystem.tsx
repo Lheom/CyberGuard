@@ -1,0 +1,549 @@
+import React, { useState, useEffect } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
+import { 
+  Activity, CheckCircle2, AlertTriangle, ShieldCheck, 
+  ChevronRight, ArrowRight, Filter, Settings, FileText,
+  Search, ShieldAlert, Cpu, Share2, List, MoreVertical,
+  X, AlertCircle, Shield, Briefcase
+} from 'lucide-react';
+import { 
+  BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, 
+  Legend as RechartsLegend, Cell, AreaChart, Area
+} from 'recharts';
+
+/**
+ * CaseRoutingSystem Module
+ * Renders the Admin AI Routing Monitor, Investigator Assignment view,
+ * or Citizen Journey Stepper based on the role.
+ */
+
+// --- MOCK DATA ---
+const MOCK_RULES = [
+  { id: 'PCSWC-R01', desc: 'Victim is female/minor + Cyber Harassment/CSAM', agency: 'PCSWC', matches: 342, accuracy: 98, active: true },
+  { id: 'CID-R03', desc: 'Financial fraud > 50,000 BDT + organized activity', agency: 'CID', matches: 215, accuracy: 94, active: true },
+  { id: 'DMP-CCD-02', desc: 'Identity theft/social media compromise in Dhaka area', agency: 'DMP CCD', matches: 189, accuracy: 91, active: true },
+  { id: 'BTRC-CIRT-01', desc: 'Telecom/Network infrastructure attack', agency: 'BTRC CIRT', matches: 12, accuracy: 100, active: true },
+  { id: 'CID-R05', desc: 'Crypto-currency scam > 10,000 BDT', agency: 'CID', matches: 45, accuracy: 88, active: true },
+  { id: 'PCSWC-R02', desc: 'Domestic violence online exploitation', agency: 'PCSWC', matches: 84, accuracy: 96, active: true },
+  { id: 'DMP-CCD-04', desc: 'Extortion via social media holding', agency: 'DMP CCD', matches: 112, accuracy: 89, active: true },
+  { id: 'GEN-R00', desc: 'Fallback unclassified assignment', agency: 'DMP CCD', matches: 15, accuracy: 40, active: false },
+];
+
+const MOCK_AGENCIES = [
+  { name: 'PCSWC', workload: 58, capacity: '52/90', activeCases: 52, avgRes: '4.2', trend: [12, 10, 15, 8, 14, 18, 12] },
+  { name: 'DMP CCD', workload: 71, capacity: '85/120', activeCases: 85, avgRes: '6.5', trend: [20, 22, 19, 25, 28, 24, 26] },
+  { name: 'CID', workload: 92, capacity: '110/120', activeCases: 110, avgRes: '8.1', trend: [30, 32, 35, 38, 40, 42, 45] },
+  { name: 'BTRC CIRT', workload: 34, capacity: '12/35', activeCases: 12, avgRes: '3.0', trend: [2, 1, 3, 2, 4, 1, 2] },
+];
+
+const MOCK_DECISIONS = [
+  {
+    caseId: "DF-2026-1021", crimeType: "Financial Fraud", severity: "High", victimProfile: "Male, 45",
+    agencyScores: [
+      { agency: "CID", score: 92, breakdown: { crime: 38, victim: 15, sev: 20, hist: 19, work: 0 } },
+      { agency: "DMP CCD", score: 65, breakdown: { crime: 20, victim: 15, sev: 15, hist: 15, work: 0 } }
+    ],
+    decision: "AUTO_ROUTED", assignedAgency: "CID", secondaryAgency: null, routingTimestamp: "2026-05-03 10:15 AM",
+    processingTimeMs: 1420, ruleTriggered: "CID-R03: Financial fraud > 50,000 BDT + organized activity",
+    confidenceScore: 92, isOverridden: false, adminFlags: [], submittedAt: "2026-05-03 10:00 AM"
+  },
+  {
+    caseId: "DF-2026-1020", crimeType: "Harassment", severity: "High", victimProfile: "Female, 22",
+    agencyScores: [
+      { agency: "PCSWC", score: 96, breakdown: { crime: 40, victim: 20, sev: 20, hist: 16, work: 0 } },
+      { agency: "DMP CCD", score: 55, breakdown: { crime: 25, victim: 10, sev: 15, hist: 5, work: 0 } }
+    ],
+    decision: "AUTO_ROUTED", assignedAgency: "PCSWC", secondaryAgency: null, routingTimestamp: "2026-05-03 09:42 AM",
+    processingTimeMs: 890, ruleTriggered: "PCSWC-R01: Victim is female/minor + Cyber Harassment/CSAM",
+    confidenceScore: 96, isOverridden: false, adminFlags: [], submittedAt: "2026-05-03 09:30 AM"
+  },
+  {
+    caseId: "DF-2026-1019", crimeType: "Identity Theft", severity: "Medium", victimProfile: "Male, 30",
+    agencyScores: [
+      { agency: "DMP CCD", score: 78, breakdown: { crime: 30, victim: 15, sev: 15, hist: 18, work: 0 } },
+      { agency: "CID", score: 71, breakdown: { crime: 25, victim: 15, sev: 15, hist: 16, work: 0 } }
+    ],
+    decision: "DUAL_FLAG", assignedAgency: "DMP CCD", secondaryAgency: "CID", routingTimestamp: "2026-05-03 09:15 AM",
+    processingTimeMs: 2150, ruleTriggered: "DMP-CCD-02: Identity theft/social media compromise in Dhaka area",
+    confidenceScore: 78, isOverridden: false, adminFlags: ["Workload overlap resolution applied"], submittedAt: "2026-05-03 09:00 AM"
+  },
+  {
+    caseId: "DF-2026-1018", crimeType: "Hacking (Personal)", severity: "Low", victimProfile: "Male, 55",
+    agencyScores: [
+      { agency: "DMP CCD", score: 62, breakdown: { crime: 20, victim: 10, sev: 10, hist: 22, work: 0 } },
+      { agency: "CID", score: 58, breakdown: { crime: 10, victim: 10, sev: 10, hist: 28, work: 0 } }
+    ],
+    decision: "MANUAL_REVIEW", assignedAgency: "Unassigned", secondaryAgency: null, routingTimestamp: "2026-05-03 08:30 AM",
+    processingTimeMs: 3400, ruleTriggered: "None below threshold",
+    confidenceScore: 62, isOverridden: false, adminFlags: ["Requires human verification"], submittedAt: "2026-05-03 08:00 AM"
+  },
+  {
+    caseId: "DF-2026-1017", crimeType: "Corporate Extortion", severity: "High", victimProfile: "Organization",
+    agencyScores: [
+      { agency: "CID", score: 82, breakdown: { crime: 35, victim: 15, sev: 15, hist: 17, work: 0 } },
+      { agency: "DMP CCD", score: 65, breakdown: { crime: 25, victim: 15, sev: 10, hist: 15, work: 0 } }
+    ],
+    decision: "FLAGGED", assignedAgency: "CID", secondaryAgency: null, routingTimestamp: "2026-05-03 07:45 AM",
+    processingTimeMs: 1800, ruleTriggered: "CID-R03",
+    confidenceScore: 82, isOverridden: true, overrideBy: "Admin01", adminFlags: [], submittedAt: "2026-05-03 07:30 AM"
+  }
+];
+
+const MOCK_REROUTES = [
+  { caseId: 'DF-2026-0902', currentAgency: 'DMP CCD', targetAgency: 'CID', flagCount: 3, investigators: ['INV-024', 'INV-088', 'INV-102'], reason: 'Clear signs of cross-border financial organized crime. Outside our jurisdiction.', crimeType: 'Financial Fraud', sev: 'High', days: 4 },
+  { caseId: 'DF-2026-0941', currentAgency: 'CID', targetAgency: 'PCSWC', flagCount: 2, investigators: ['INV-115', 'INV-042'], reason: 'Victim discovered to be a minor. Needs specialized handling.', crimeType: 'Extortion', sev: 'High', days: 2 }
+];
+
+// --- HELPERS ---
+const getDecisionColor = (decision: string) => {
+  switch (decision) {
+    case 'AUTO_ROUTED': return 'bg-teal-100 text-teal-800 border-teal-200';
+    case 'FLAGGED': return 'bg-amber-100 text-amber-800 border-amber-200';
+    case 'MANUAL_REVIEW': return 'bg-red-100 text-red-800 border-red-200';
+    case 'DUAL_FLAG': return 'bg-indigo-100 text-indigo-800 border-indigo-200';
+    case 'OVERRIDE': return 'bg-purple-100 text-purple-800 border-purple-200';
+    default: return 'bg-slate-100 text-slate-800 border-slate-200';
+  }
+};
+
+const getConfidenceColor = (score: number) => {
+  if (score >= 85) return '#0D9488'; // teal-600
+  if (score >= 60) return '#D97706'; // amber-600
+  return '#DC2626'; // red-600
+};
+
+const getWorkloadColorClass = (pct: number) => {
+  if (pct >= 90) return 'bg-red-500';
+  if (pct >= 70) return 'bg-amber-500';
+  return 'bg-teal-500';
+};
+
+interface CaseRoutingSystemProps {
+  role?: 'admin' | 'investigator' | 'citizen';
+  caseId?: string;
+  status?: string;
+}
+
+// --- ADMIN VIEW ---
+const AdminView = () => {
+  const [feed, setFeed] = useState(MOCK_DECISIONS.slice(0, 3));
+  const [selectedCase, setSelectedCase] = useState<any>(null);
+  const [showOverrideModal, setShowOverrideModal] = useState(false);
+  const [showRuleModal, setShowRuleModal] = useState(false);
+  const [toast, setToast] = useState('');
+
+  // Live feed rotation
+  useEffect(() => {
+    let i = 3;
+    const interval = setInterval(() => {
+      setFeed(prev => {
+        const next = [MOCK_DECISIONS[i % MOCK_DECISIONS.length], ...prev.slice(0, 2)];
+        i++;
+        return next;
+      });
+    }, 6000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const fireToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(''), 3000);
+  };
+
+  return (
+    <div className="space-y-8 animate-in fade-in duration-500 pb-20">
+      {/* Sub A: Overview Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        {[
+          { label: 'CASES ROUTED TODAY', val: '23', sub: '21 auto / 2 manual' },
+          { label: 'AVG CONFIDENCE SCORE', val: '88.4%', sub: 'last 30 days' },
+          { label: 'OVERRIDE RATE', val: '3.1%', sub: '6 of 192 routed' },
+          { label: 'FLAGGED PENDING REVIEW', val: '4', sub: 'requires action', highlight: true }
+        ].map((card, i) => (
+          <div key={i} className={`bg-white p-6 rounded-[2.5rem] shadow-sm border ${card.highlight ? 'border-amber-200 bg-amber-50/30' : 'border-slate-100'} hover:scale-[1.02] hover:shadow-md transition-all duration-200`}>
+            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{card.label}</p>
+            <h3 className={`text-3xl font-black mt-2 mb-1 ${card.highlight ? 'text-amber-600' : 'text-slate-800'}`}>{card.val}</h3>
+            <p className="text-sm font-medium text-slate-500">{card.sub}</p>
+          </div>
+        ))}
+      </div>
+
+      {/* Sub B: Live Feed */}
+      <div className="space-y-4">
+        <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-2">ROUTING DECISIONS — LIVE FEED</h4>
+        <div className="grid grid-cols-1 gap-4">
+          <AnimatePresence mode="popLayout">
+            {feed.map((d, i) => (
+              <motion.div 
+                key={d.caseId + i}
+                layout
+                initial={{ opacity: 0, x: -20 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                transition={{ duration: 0.4 }}
+                className="bg-white p-5 rounded-3xl border border-slate-100 shadow-sm flex flex-col md:flex-row items-center gap-6"
+              >
+                <div className="w-full md:w-1/4">
+                  <div className="text-sm font-black font-mono text-slate-800">{d.caseId}</div>
+                  <div className="text-[11px] font-bold text-slate-500 uppercase">{d.crimeType}</div>
+                </div>
+                
+                <div className="flex-1 w-full flex items-center gap-4">
+                  <div className="flex-1 h-3 bg-slate-100 rounded-full overflow-hidden relative">
+                    <motion.div 
+                      initial={{ width: 0 }} 
+                      animate={{ width: `${d.confidenceScore}%` }} 
+                      transition={{ duration: 0.8, ease: "easeOut" }}
+                      className="absolute top-0 left-0 h-full"
+                      style={{ backgroundColor: getConfidenceColor(d.confidenceScore) }}
+                    />
+                  </div>
+                  <div className="w-12 text-right text-lg font-black" style={{ color: getConfidenceColor(d.confidenceScore) }}>{d.confidenceScore}%</div>
+                  <div className="w-full text-[10px] text-slate-400 absolute mt-8 truncate max-w-sm">{d.ruleTriggered}</div>
+                </div>
+
+                <div className="w-full md:w-1/4 flex flex-col items-end gap-1">
+                  {d.decision === 'DUAL_FLAG' ? (
+                     <div className="flex gap-2">
+                       <span className="px-3 py-1 text-[10px] font-black rounded-full uppercase bg-indigo-50 text-indigo-700">{d.assignedAgency}</span>
+                       <span className="px-3 py-1 text-[10px] font-black rounded-full uppercase bg-slate-50 text-slate-500 opacity-50">{d.secondaryAgency}</span>
+                     </div>
+                  ) : (
+                    <span className={`px-3 py-1 text-[10px] font-black rounded-full uppercase ${getDecisionColor(d.decision)}`}>
+                      {d.assignedAgency} • {d.decision.replace('_', ' ')}
+                    </span>
+                  )}
+                  <div className="text-[10px] text-slate-400 font-medium">{d.routingTimestamp} ({d.processingTimeMs}ms)</div>
+                </div>
+              </motion.div>
+            ))}
+          </AnimatePresence>
+        </div>
+      </div>
+
+      {/* Re-route request queue */}
+      {MOCK_REROUTES.length > 0 && (
+        <div className="bg-white p-8 rounded-[3rem] border border-amber-200 shadow-sm relative overflow-hidden">
+          <div className="absolute top-0 right-0 p-8 opacity-5"><AlertTriangle className="w-32 h-32 text-amber-500" /></div>
+          <div className="relative z-10 space-y-6">
+            <h4 className="text-[10px] font-black text-amber-600 uppercase tracking-widest flex items-center gap-2">
+              <AlertCircle className="w-4 h-4" /> Pending Re-route Requests ({MOCK_REROUTES.length})
+            </h4>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {MOCK_REROUTES.map((req, i) => (
+                <div key={i} className="bg-amber-50/50 p-6 rounded-3xl border border-amber-100 flex flex-col justify-between">
+                   <div className="space-y-4">
+                     <div className="flex items-center justify-between">
+                       <span className="text-sm font-black text-slate-800">{req.caseId}</span>
+                       <span className={`text-[10px] font-black px-2 py-1 rounded-md uppercase ${req.flagCount >= 3 ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700'}`}>
+                         {req.flagCount} Inv. Flags
+                       </span>
+                     </div>
+                     <div className="flex items-center gap-2 text-xs font-bold text-slate-600">
+                       <span className="line-through opacity-60">{req.currentAgency}</span> <ArrowRight className="w-3 h-3 text-slate-400" /> <span className="text-teal-700">{req.targetAgency}</span>
+                     </div>
+                     <p className="text-xs text-slate-600 italic bg-white p-3 rounded-xl border border-white/40">"{req.reason}"</p>
+                   </div>
+                   <div className="flex gap-3 mt-6">
+                      <button onClick={() => fireToast(`Re-route Approved for ${req.caseId}`)} className="flex-1 bg-teal-600 text-white font-black uppercase tracking-widest text-[10px] py-3 rounded-2xl hover:bg-teal-700 hover:scale-105 transition-all">APPROVE</button>
+                      <button onClick={() => fireToast('Re-route Rejected')} className="flex-1 bg-transparent border-2 border-red-200 text-red-600 font-black uppercase tracking-widest text-[10px] py-3 rounded-2xl hover:bg-red-50 hover:border-red-300 transition-all">REJECT</button>
+                   </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Sub C: Explorer */}
+      <div className="bg-white p-8 rounded-[3rem] border border-slate-100 shadow-sm space-y-6">
+        <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Routing Decision Explorer</h4>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left whitespace-nowrap">
+            <thead className="text-[10px] font-black text-slate-400 uppercase tracking-widest border-b border-slate-100">
+              <tr>
+                <th className="pb-3 px-4">Case ID</th>
+                <th className="pb-3 px-4">Crime Type</th>
+                <th className="pb-3 px-4">Confidence</th>
+                <th className="pb-3 px-4">Assigned To</th>
+                <th className="pb-3 px-4">Decision</th>
+                <th className="pb-3 px-4 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-50 text-sm font-medium text-slate-700">
+              {MOCK_DECISIONS.map((d, i) => (
+                <tr key={i} className="hover:bg-slate-50 transition-colors">
+                  <td className="py-4 px-4 font-black font-mono text-slate-800">{d.caseId}</td>
+                  <td className="py-4 px-4">{d.crimeType}</td>
+                  <td className="py-4 px-4">
+                    <span className="font-black" style={{ color: getConfidenceColor(d.confidenceScore) }}>{d.confidenceScore}%</span>
+                  </td>
+                  <td className="py-4 px-4 font-bold">{d.assignedAgency}</td>
+                  <td className="py-4 px-4">
+                    <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase ${getDecisionColor(d.isOverridden ? 'OVERRIDE' : d.decision)}`}>
+                      {d.isOverridden ? 'OVERRIDDEN' : d.decision.replace('_', ' ')}
+                    </span>
+                  </td>
+                  <td className="py-4 px-4 text-right space-x-2">
+                    {d.decision === 'AUTO_ROUTED' && (
+                      <button onClick={() => fireToast(`${d.caseId} flagged for review`)} className="px-3 py-1.5 bg-amber-50 text-amber-700 text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-amber-100 transition-colors">FLAG</button>
+                    )}
+                    <button onClick={() => setShowOverrideModal(true)} className="px-3 py-1.5 bg-purple-50 text-purple-700 text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-purple-100 transition-colors">OVERRIDE</button>
+                    <button onClick={() => setSelectedCase(d)} className="px-3 py-1.5 bg-teal-50 text-teal-700 text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-teal-100 transition-colors">BREAKDOWN</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Sub D: Health */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+        <div className="bg-white p-8 rounded-[3rem] border border-slate-100 shadow-sm space-y-6">
+          <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Agency Capacity Dashboard</h4>
+          <div className="space-y-6">
+            {MOCK_AGENCIES.map((ag, i) => (
+              <div key={i} className="space-y-2">
+                <div className="flex justify-between items-end">
+                  <div>
+                    <h5 className="font-black text-slate-800 uppercase tracking-tighter">{ag.name}</h5>
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{ag.activeCases} active | Avg {ag.avgRes}d res</p>
+                  </div>
+                  <span className={`text-[10px] font-black ${ag.workload >= 90 ? 'text-red-500' : 'text-slate-500'}`}>{ag.capacity}</span>
+                </div>
+                <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden">
+                  <motion.div initial={{ width: 0 }} animate={{ width: `${ag.workload}%` }} className={`h-full ${getWorkloadColorClass(ag.workload)}`} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="bg-white p-8 rounded-[3rem] border border-slate-100 shadow-sm space-y-6 flex flex-col">
+          <div className="flex justify-between items-center">
+            <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Routing Rule Performance</h4>
+            <button onClick={() => setShowRuleModal(true)} className="px-4 py-2 bg-teal-600 text-white rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-teal-700 transition-colors shadow-md">Add Rule</button>
+          </div>
+          <div className="flex-1 overflow-y-auto pr-2 space-y-3">
+            {MOCK_RULES.map((r, i) => (
+              <div key={i} className={`p-4 border rounded-2xl transition-all ${r.active ? 'border-slate-100 bg-white' : 'border-slate-50 bg-slate-50 opacity-60'}`}>
+                <div className="flex justify-between items-start mb-2">
+                  <span className="text-[10px] font-black font-mono bg-slate-100 px-2 py-0.5 rounded text-slate-600">{r.id}</span>
+                  <div className="flex items-center gap-3 text-[10px] font-black uppercase tracking-widest">
+                    <span className="text-teal-600">{r.accuracy}% ACC</span>
+                    <span className="text-slate-400">{r.matches} MATCH</span>
+                  </div>
+                </div>
+                <p className={`text-sm font-medium ${r.active ? 'text-slate-700' : 'text-slate-400 line-through'}`}>{r.desc}</p>
+                <div className="mt-3 inline-block px-2 py-1 bg-teal-50 text-teal-700 text-[9px] font-black rounded-lg uppercase tracking-widest">{r.agency} TARGET</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Drawers & Modals */}
+      <AnimatePresence>
+        {selectedCase && (
+          <div className="fixed inset-0 z-50 flex justify-end" style={{ minHeight: '100%' }}>
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 bg-slate-900/20 backdrop-blur-sm" onClick={() => setSelectedCase(null)} />
+            <motion.div 
+              initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }} transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+              className="relative w-full max-w-[480px] bg-white h-full shadow-2xl flex flex-col p-8 overflow-y-auto"
+            >
+              <button onClick={() => setSelectedCase(null)} className="absolute top-8 right-8 p-2 bg-slate-100 text-slate-400 rounded-full hover:text-slate-800 transition-colors"><X className="w-5 h-5"/></button>
+              <h3 className="text-2xl font-black text-slate-900 uppercase tracking-tighter mb-1 mt-6">{selectedCase.caseId} Breakdown</h3>
+              <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-8">Routing Analytics Engine</p>
+              
+              <div className="space-y-8">
+                {selectedCase.agencyScores.map((score: any, i: number) => (
+                  <div key={i} className="space-y-3">
+                    <div className="flex justify-between items-end">
+                      <span className="text-sm font-black text-slate-800 uppercase tracking-tight">{score.agency}</span>
+                      <span className="text-lg font-black" style={{ color: getConfidenceColor(score.score) }}>{score.score}%</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-[10px] font-bold text-slate-500 uppercase tracking-widest">
+                      <div className="bg-slate-50 p-2 rounded-lg flex justify-between"><span>Crime</span><span className="text-slate-800">{score.breakdown.crime}/40</span></div>
+                      <div className="bg-slate-50 p-2 rounded-lg flex justify-between"><span>Victim</span><span className="text-slate-800">{score.breakdown.victim}/20</span></div>
+                      <div className="bg-slate-50 p-2 rounded-lg flex justify-between"><span>Severity</span><span className="text-slate-800">{score.breakdown.sev}/20</span></div>
+                      <div className="bg-slate-50 p-2 rounded-lg flex justify-between"><span>History</span><span className="text-slate-800">{score.breakdown.hist}/10</span></div>
+                    </div>
+                  </div>
+                ))}
+
+                {selectedCase.decision === 'DUAL_FLAG' && (
+                  <div className="bg-indigo-50 p-6 rounded-3xl border border-indigo-100 space-y-2">
+                    <h5 className="text-[10px] font-black text-indigo-600 uppercase tracking-widest">Overlap Analysis</h5>
+                    <p className="text-xs text-indigo-800 leading-relaxed font-medium">Both agencies scored within 5%. <strong>{selectedCase.assignedAgency}</strong> assigned due to lower active workload percentage. Flagged for Admin verification.</p>
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          </div>
+        )}
+
+        {/* Global Toast */}
+        {toast && (
+          <motion.div initial={{ opacity: 0, y: 50 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.9 }} className="fixed bottom-10 left-1/2 -translate-x-1/2 z-[100] px-6 py-3 bg-slate-900 text-white text-sm font-black uppercase tracking-widest rounded-full shadow-2xl">
+            {toast}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+};
+
+// --- INVESTIGATOR VIEW ---
+const InvestigatorView = ({ caseId = "DF-2026-0891" }) => {
+  const [routedStage, setRoutedStage] = useState(0);
+  
+  useEffect(() => {
+    // animate fill
+    const t = setTimeout(() => setRoutedStage(1), 300);
+    return () => clearTimeout(t);
+  }, []);
+
+  return (
+    <div className="space-y-8 animate-in fade-in duration-500">
+      <div className="bg-white p-8 md:p-10 rounded-[3rem] border border-slate-100 shadow-sm space-y-10">
+        <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">How This Case Was Routed</h4>
+        
+        <div className="flex flex-col md:flex-row gap-10">
+          {/* Main gauge/score */}
+          <div className="bg-slate-50/50 p-8 rounded-[2.5rem] border border-slate-100 flex-1 flex flex-col items-center justify-center relative overflow-hidden">
+            <div className="absolute top-0 right-0 p-6 opacity-5"><Cpu className="w-32 h-32" /></div>
+            <span className="text-[10px] font-black text-teal-600 uppercase tracking-widest bg-teal-50 px-3 py-1 rounded-full mb-6">Assigned: CID Cyber Police</span>
+            <div className="relative w-40 h-40 flex items-center justify-center">
+              <svg className="w-full h-full -rotate-90 transform" viewBox="0 0 100 100">
+                <circle cx="50" cy="50" r="45" fill="none" stroke="#f1f5f9" strokeWidth="8" />
+                <motion.circle 
+                  cx="50" cy="50" r="45" fill="none" stroke="#0D9488" strokeWidth="8"
+                  strokeDasharray="283" strokeDashoffset={routedStage ? 283 - (283 * 0.94) : 283}
+                  strokeLinecap="round" className="transition-all duration-1000 ease-out"
+                />
+              </svg>
+              <div className="absolute flex flex-col items-center">
+                <span className="text-4xl font-black text-slate-800">94<span className="text-xl text-slate-400">%</span></span>
+                <span className="text-[8px] font-black text-slate-400 uppercase tracking-widest">Confidence</span>
+              </div>
+            </div>
+            <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-6">Processed in 1240ms</p>
+          </div>
+
+          {/* Breakdown & Rules */}
+          <div className="flex-1 space-y-6">
+            <div>
+              <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mb-2">Primary Trigger Logic</p>
+              <div className="bg-slate-800 text-teal-300 p-4 rounded-2xl font-mono text-[11px] leading-relaxed shadow-inner">
+                CID-R03: "Financial fraud {">"} 50,000 BDT + organized activity suspected"
+              </div>
+            </div>
+            
+            <div>
+              <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mb-3">Score Breakdown</p>
+              <div className="space-y-4">
+                {[
+                  { lbl: 'Crime Type Match', pct: 95 },
+                  { lbl: 'Victim Profile', pct: 60 },
+                  { lbl: 'Severity Match', pct: 100 },
+                ].map((crit, i) => (
+                  <div key={i} className="space-y-1.5">
+                    <div className="flex justify-between text-[9px] font-black text-slate-500 uppercase tracking-widest">
+                      <span>{crit.lbl}</span>
+                      <span>{crit.pct}%</span>
+                    </div>
+                    <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                      <motion.div initial={{ width: 0 }} animate={{ width: `${crit.pct}%` }} transition={{ delay: 0.2 + i * 0.1 }} className="h-full bg-teal-500" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+        <button className="bg-white p-8 rounded-[2.5rem] border border-slate-100 shadow-sm text-left group hover:scale-[1.02] transition-all hover:bg-teal-50 hover:border-teal-200">
+          <div className="w-12 h-12 bg-teal-100 text-teal-600 rounded-2xl flex items-center justify-center mb-6 group-hover:bg-teal-600 group-hover:text-white transition-colors"><Briefcase className="w-5 h-5"/></div>
+          <h4 className="text-lg font-black text-slate-800 uppercase tracking-tighter mb-2">Internal Reassign</h4>
+          <p className="text-xs text-slate-500 font-medium">Transfer to another unit or subdivision within CID Cyber Police.</p>
+        </button>
+        <button className="bg-white p-8 rounded-[2.5rem] border border-slate-100 shadow-sm text-left group hover:scale-[1.02] transition-all hover:bg-amber-50 hover:border-amber-200">
+          <div className="w-12 h-12 bg-amber-100 text-amber-600 rounded-2xl flex items-center justify-center mb-6 group-hover:bg-amber-600 group-hover:text-white transition-colors"><Share2 className="w-5 h-5"/></div>
+          <h4 className="text-lg font-black text-slate-800 uppercase tracking-tighter mb-2">Flag for External Re-route</h4>
+          <p className="text-xs text-slate-500 font-medium">Request transfer to a completely different agency (e.g. PCSWC, DMP).</p>
+        </button>
+      </div>
+    </div>
+  );
+};
+
+// --- CITIZEN VIEW ---
+const CitizenView = ({ status = "Routed" }) => {
+  const steps = [
+    { label: "Complaint Received", done: true, time: "May 3, 10:00 AM" },
+    { label: "Under Review", done: true, time: "May 3, 10:02 AM" },
+    { label: "Routed to Specialists", done: true, active: true, time: "May 3, 10:15 AM" },
+    { label: "Investigation Started", done: false },
+    { label: "Resolution", done: false }
+  ];
+
+  return (
+    <div className="space-y-8 animate-in fade-in duration-500">
+      <div className="bg-white p-8 rounded-[3rem] shadow-xl border border-slate-100">
+        <h3 className="text-xl font-black text-slate-900 uppercase tracking-tighter mb-8">Your Case Journey</h3>
+        
+        {/* Stepper */}
+        <div className="relative flex justify-between items-center px-4 md:px-10 overflow-x-auto pb-6 scrollbar-hide">
+          <div className="absolute left-10 right-10 top-5 h-1 bg-slate-100 -z-10" />
+          <div className="absolute left-10 top-5 h-1 bg-teal-500 -z-10 transition-all duration-1000" style={{ right: '50%' }} />
+
+          {steps.map((st, i) => (
+            <div key={i} className="flex flex-col items-center gap-3 relative z-10 w-24 flex-shrink-0">
+              <div className={`w-10 h-10 rounded-full flex items-center justify-center transition-all bg-white border-4 ${st.done ? 'border-teal-500 text-teal-500' : 'border-slate-200 text-slate-300'} ${st.active ? 'ring-4 ring-teal-50 scale-110 shadow-lg' : ''}`}>
+                {st.done ? <CheckCircle2 className="w-5 h-5" /> : <div className="w-2 h-2 rounded-full bg-slate-300"/>}
+              </div>
+              <div className="text-center">
+                <p className={`text-[10px] font-black uppercase tracking-widest leading-tight ${st.done ? 'text-slate-800' : 'text-slate-400'}`}>{st.label}</p>
+                {st.time && <p className="text-[9px] font-bold text-slate-400 mt-1">{st.time}</p>}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="bg-teal-50 p-8 md:p-10 rounded-[3rem] border border-teal-100 flex flex-col md:flex-row gap-8 items-center text-center md:text-left">
+        <div className="w-20 h-20 bg-teal-100 text-teal-600 rounded-full flex items-center justify-center flex-shrink-0 shadow-inner">
+          <ShieldCheck className="w-10 h-10" />
+        </div>
+        <div>
+          <h4 className="text-2xl font-black text-slate-900 uppercase tracking-tighter mb-2">Being Investigated</h4>
+          <p className="text-sm font-medium text-slate-600 leading-relaxed max-w-2xl">
+            Specialists have received your complaint and are reviewing the submitted evidence to build a case file. You will be notified of any major updates or if more information is required via SMS and this portal.
+          </p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        {[
+           { t: "Current Stage", d: "Experts actively assessing viability." },
+           { t: "Next Step", d: "Formal opening of police docket." },
+           { t: "Expectation", d: "Wait for SMS notification of progress." }
+        ].map((info, i) => (
+          <div key={i} className="border-2 border-slate-100 rounded-[2rem] p-6 text-center">
+             <span className="inline-block px-3 py-1 bg-slate-50 text-[9px] font-black uppercase tracking-widest text-slate-500 rounded-full mb-3">{info.t}</span>
+             <p className="text-sm font-bold text-slate-700 italic">{info.d}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+export default function CaseRoutingSystem({ role = 'admin', caseId, status }: CaseRoutingSystemProps) {
+  if (role === 'admin') return <AdminView />;
+  if (role === 'investigator') return <InvestigatorView caseId={caseId} />;
+  return <CitizenView status={status} />;
+}

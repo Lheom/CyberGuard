@@ -21,13 +21,15 @@ import {
   LayoutDashboard,
   LogOut,
   HelpCircle,
-  Activity
+  Activity,
+  Settings
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../firebase';
 import { signOut } from 'firebase/auth';
+import CaseRoutingSystem from '../components/CaseRoutingSystem';
 
 // --- TRANSLATIONS ---
 const translations = {
@@ -182,6 +184,16 @@ const navItems = [
           </div>
           
           <div className="flex items-center gap-6">
+            <button onClick={() => navigate('/awareness')} className="p-2.5 text-slate-400 hover:text-teal-600 hover:bg-teal-50 rounded-2xl transition-all" title="Awareness">
+              <Globe className="w-5 h-5" />
+            </button>
+            <button className="p-2.5 text-slate-400 hover:text-teal-600 hover:bg-teal-50 rounded-2xl transition-all" title="Settings">
+              <Settings className="w-5 h-5" />
+            </button>
+            <button onClick={handleLogout} className="p-2.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-2xl transition-all" title="LogOut">
+              <LogOut className="w-5 h-5" />
+            </button>
+
             {/* Notifications */}
             <div className="relative">
               <button 
@@ -365,6 +377,13 @@ const ReportPage: React.FC<{ t: any; setActivePage: (page: string) => void }> = 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
   
+  const [selectedType, setSelectedType] = useState('');
+  const [incidentDate, setIncidentDate] = useState('');
+  const [description, setDescription] = useState('');
+  const [files, setFiles] = useState<File[]>([]);
+  const [phone, setPhone] = useState('+880 1711223344');
+  const [consent, setConsent] = useState(false);
+
   const crimeTypes = [
     { label: 'Financial Fraud', icon: '💰' },
     { label: 'Harassment & Threats', icon: '🫂' },
@@ -375,6 +394,23 @@ const ReportPage: React.FC<{ t: any; setActivePage: (page: string) => void }> = 
     { label: 'Mobile Banking Fraud', icon: '📱' },
     { label: 'Other', icon: '⚙️' },
   ];
+
+  const canProceed = () => {
+    if (step === 1) return selectedType && incidentDate && description.length >= 50;
+    if (step === 2) return files.length > 0;
+    if (step === 3) return phone.length > 10 && consent;
+    return true;
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files) {
+      setFiles((prev) => [...prev, ...Array.from(e.target.files!)]);
+    }
+  };
+
+  const removeFile = (index: number) => {
+    setFiles((prev) => prev.filter((_, i) => i !== index));
+  };
 
   const handleNext = () => setStep(s => s + 1);
   const handleBack = () => setStep(s => s - 1);
@@ -447,7 +483,11 @@ const ReportPage: React.FC<{ t: any; setActivePage: (page: string) => void }> = 
             <div className="space-y-6">
               <div className="grid grid-cols-2 gap-3">
                 {crimeTypes.map((type, i) => (
-                  <button key={i} className="flex flex-col items-center gap-2 p-4 border border-slate-100 rounded-2xl hover:border-purple-200 hover:bg-purple-50/30 transition-all text-center">
+                  <button 
+                    key={i} 
+                    onClick={() => setSelectedType(type.label)}
+                    className={`flex flex-col items-center gap-2 p-4 border rounded-2xl transition-all text-center ${selectedType === type.label ? 'border-purple-600 bg-purple-50' : 'border-slate-100 hover:border-purple-200 hover:bg-purple-50/30'}`}
+                  >
                     <span className="text-2xl">{type.icon}</span>
                     <span className="text-[11px] font-bold text-slate-600 leading-tight">{type.label}</span>
                   </button>
@@ -456,11 +496,12 @@ const ReportPage: React.FC<{ t: any; setActivePage: (page: string) => void }> = 
               <div className="space-y-4">
                 <div>
                   <label className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-1.5 block">Incident Date</label>
-                  <input type="date" className="w-full h-12 px-4 rounded-xl border border-slate-100 bg-slate-50 text-sm focus:ring-2 focus:ring-purple-200 outline-none" />
+                  <input type="date" value={incidentDate} onChange={e => setIncidentDate(e.target.value)} className="w-full h-12 px-4 rounded-xl border border-slate-100 bg-slate-50 text-sm focus:ring-2 focus:ring-purple-200 outline-none" />
                 </div>
                 <div>
                   <label className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-1.5 block">Describe in your own words</label>
-                  <textarea rows={4} className="w-full p-4 rounded-xl border border-slate-100 bg-slate-50 text-sm focus:ring-2 focus:ring-purple-200 outline-none resize-none" placeholder="Min 50 characters required..."></textarea>
+                  <textarea rows={4} value={description} onChange={e => setDescription(e.target.value)} className="w-full p-4 rounded-xl border border-slate-100 bg-slate-50 text-sm focus:ring-2 focus:ring-purple-200 outline-none resize-none" placeholder="Min 50 characters required..."></textarea>
+                  <p className="text-[10px] text-slate-500 text-right mt-1">{description.length}/50 min characters</p>
                 </div>
               </div>
             </div>
@@ -469,15 +510,36 @@ const ReportPage: React.FC<{ t: any; setActivePage: (page: string) => void }> = 
           {step === 2 && (
             <div className="space-y-6">
               <p className="text-sm text-slate-500 leading-relaxed italic">Upload any screenshots, recordings, docs, or files. All uploads are encrypted immediately.</p>
-              <div className="border-2 border-dashed border-slate-200 rounded-3xl p-10 flex flex-col items-center justify-center text-center gap-3 group hover:border-purple-300 hover:bg-slate-50/50 transition-all cursor-pointer">
+              <label htmlFor="file-upload" className="block border-2 border-dashed border-slate-200 rounded-3xl p-10 flex flex-col items-center justify-center text-center gap-3 group hover:border-purple-300 hover:bg-slate-50/50 transition-all cursor-pointer">
+                <input id="file-upload" type="file" multiple className="hidden" onChange={handleFileChange} />
                 <div className="w-12 h-12 bg-white rounded-full flex items-center justify-center text-slate-400 group-hover:text-purple-600 shadow-sm border border-slate-100">
                   <Upload className="w-6 h-6" />
                 </div>
                 <div>
                   <p className="text-sm font-bold text-slate-800">Tap to upload files</p>
-                  <p className="text-xs text-slate-400">Max 5 files, 50MB each</p>
+                  <p className="text-xs text-slate-400">Max 5 files, 50MB each. Images, audio, or PDF permitted.</p>
                 </div>
-              </div>
+              </label>
+
+              {files.length > 0 && (
+                <div className="space-y-2 mt-4">
+                  {files.map((file, idx) => (
+                    <div key={idx} className="flex justify-between items-center p-3 border border-slate-200 rounded-xl bg-slate-50">
+                      <div className="flex items-center gap-3">
+                        <FileText className="w-5 h-5 text-purple-600" />
+                        <div>
+                          <p className="text-xs font-bold text-slate-800 line-clamp-1">{file.name}</p>
+                          <p className="text-[10px] text-slate-500">{(file.size / 1024 / 1024).toFixed(2)} MB</p>
+                        </div>
+                      </div>
+                      <button onClick={() => removeFile(idx)} className="p-2 text-slate-400 hover:text-red-500">
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
               <div className="p-4 bg-amber-50 rounded-2xl border border-amber-100">
                  <p className="text-[10px] text-amber-700 leading-relaxed"><strong>Privacy Note:</strong> Your uploads are end-to-end encrypted and only accessible to assigned investigators.</p>
               </div>
@@ -488,10 +550,10 @@ const ReportPage: React.FC<{ t: any; setActivePage: (page: string) => void }> = 
             <div className="space-y-4">
                <div>
                   <label className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-1.5 block">Contact Phone Number</label>
-                  <input type="tel" defaultValue="+880 1711223344" className="w-full h-12 px-4 rounded-xl border border-slate-100 bg-slate-50 text-sm focus:ring-2 focus:ring-purple-200 outline-none font-bold" />
+                  <input type="tel" value={phone} onChange={e => setPhone(e.target.value)} className="w-full h-12 px-4 rounded-xl border border-slate-100 bg-slate-50 text-sm focus:ring-2 focus:ring-purple-200 outline-none font-bold" />
                 </div>
                 <div className="flex items-start gap-3 p-2">
-                  <input type="checkbox" className="mt-1 w-4 h-4 rounded border-slate-300 text-purple-600 focus:ring-purple-500" />
+                  <input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} className="mt-1 w-4 h-4 rounded border-slate-300 text-purple-600 focus:ring-purple-500" />
                   <p className="text-xs text-slate-600">I confirm all information provided is accurate and I consent to my info being shared with relevant investigating agencies.</p>
                 </div>
             </div>
@@ -502,9 +564,9 @@ const ReportPage: React.FC<{ t: any; setActivePage: (page: string) => void }> = 
                 <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 space-y-3">
                    <div>
                       <p className="text-[10px] font-black text-slate-400 uppercase">Case Summary</p>
-                      <p className="text-sm font-bold text-slate-800">Financial Fraud - Reported 28 Apr 2026</p>
+                      <p className="text-sm font-bold text-slate-800">{selectedType || 'Unknown Crime'} - Reported {incidentDate || 'Today'}</p>
                    </div>
-                   <p className="text-xs text-slate-600 italic">"Unauthorized transaction of 50,000 BDT through my mobile banking app..."</p>
+                   <p className="text-xs text-slate-600 italic">"{description.substring(0, 100)}{description.length > 100 ? '...' : ''}"</p>
                 </div>
                 <button 
                   onClick={handleSubmit}
@@ -528,7 +590,7 @@ const ReportPage: React.FC<{ t: any; setActivePage: (page: string) => void }> = 
           <button onClick={handleBack} className="flex-1 h-12 bg-slate-100 text-slate-600 font-bold rounded-xl active:scale-95 transition-all text-sm">Back</button>
         )}
         {step < 4 && (
-          <button onClick={handleNext} className="flex-[2] h-12 bg-purple-600 text-white font-bold rounded-xl active:scale-95 transition-all text-sm">Next Step</button>
+          <button disabled={!canProceed()} onClick={handleNext} className="flex-[2] h-12 bg-purple-600 text-white font-bold rounded-xl active:scale-95 transition-all text-sm disabled:opacity-50 disabled:active:scale-100 hover:bg-purple-700">Next Step</button>
         )}
       </div>
     </div>
@@ -640,40 +702,71 @@ const MyCasesPage: React.FC<{ t: any }> = ({ t }) => {
         <button onClick={() => setView('list')} className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${view === 'list' ? 'bg-white shadow-sm text-purple-600' : 'text-slate-500'}`}>List View</button>
       </div>
 
-      <div className="grid grid-cols-1 gap-4">
-        {cases.map((c, i) => (
-          <div key={i} onClick={() => setSelectedCase(c)} className="bg-white p-6 rounded-3xl border border-slate-100 hover:border-purple-200 transition-all cursor-pointer shadow-sm relative overflow-hidden group">
-            {c.status === 'Pending Your Response' && <div className="absolute top-0 left-0 w-1 h-full bg-orange-500" />}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="flex items-center gap-4">
-                <div className="w-12 h-12 bg-slate-50 rounded-2xl flex items-center justify-center text-slate-400 group-hover:text-purple-600 group-hover:bg-purple-50 transition-all">
-                  <FileText className="w-6 h-6" />
+      {view === 'card' ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {cases.map((c, i) => (
+            <div key={i} onClick={() => setSelectedCase(c)} className="bg-white p-6 rounded-3xl border border-slate-100 hover:border-purple-200 transition-all cursor-pointer shadow-sm relative overflow-hidden group">
+              {c.status === 'Pending Your Response' && <div className="absolute top-0 left-0 w-1 h-full bg-orange-500" />}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-center gap-4">
+                  <div className="w-12 h-12 bg-slate-50 rounded-2xl flex items-center justify-center text-slate-400 group-hover:text-purple-600 group-hover:bg-purple-50 transition-all shrink-0">
+                    <FileText className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-black text-slate-400 leading-none mb-1">{c.id}</p>
+                    <h4 className="text-lg font-black text-slate-800 leading-tight">{c.type}</h4>
+                    <p className="text-[11px] text-slate-400 mt-1">Submitted {c.date}</p>
+                  </div>
                 </div>
-                <div>
-                   <p className="text-xs font-black text-slate-400 leading-none mb-1">{c.id}</p>
-                   <h4 className="text-lg font-black text-slate-800 leading-tight">{c.type}</h4>
-                   <p className="text-[11px] text-slate-400 mt-1">Submitted {c.date}</p>
+                <div className="flex flex-col items-start sm:items-end gap-2 text-left sm:text-right">
+                  <span className={`px-3 py-1 bg-${c.color}-100 text-${c.color}-700 text-[10px] font-black rounded-full uppercase tracking-tighter`}>{c.status}</span>
+                  <p className="text-[10px] text-slate-400">Last update: {c.update}</p>
                 </div>
               </div>
-              <div className="flex flex-col items-end gap-2 text-right">
-                <span className={`px-3 py-1 bg-${c.color}-100 text-${c.color}-700 text-[10px] font-black rounded-full uppercase tracking-tighter`}>{c.status}</span>
-                <p className="text-[10px] text-slate-400">Last update: {c.update}</p>
+              
+              {/* Simple Progress Bar */}
+              <div className="mt-6 space-y-2">
+                <div className="flex justify-between text-[9px] font-bold text-slate-400 uppercase tracking-widest px-1">
+                    <span>Start</span>
+                    <span>Resolved</span>
+                </div>
+                <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+                    <motion.div initial={{ width: 0 }} animate={{ width: `${(c.stage/5)*100}%` }} className={`h-full bg-${c.color}-500`} />
+                </div>
               </div>
             </div>
-            
-            {/* Simple Progress Bar */}
-            <div className="mt-6 space-y-2">
-               <div className="flex justify-between text-[9px] font-bold text-slate-400 uppercase tracking-widest px-1">
-                  <span>Start</span>
-                  <span>Resolved</span>
-               </div>
-               <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
-                  <motion.div initial={{ width: 0 }} animate={{ width: `${(c.stage/5)*100}%` }} className={`h-full bg-${c.color}-500`} />
-               </div>
-            </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      ) : (
+        <div className="bg-white border text-sm border-slate-200 rounded-xl shadow-sm overflow-hidden overflow-x-auto">
+          <table className="w-full text-left whitespace-nowrap">
+            <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-medium tracking-wide">
+              <tr>
+                <th className="px-4 py-3">Case ID</th>
+                <th className="px-4 py-3">Type</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3">Submitted</th>
+                <th className="px-4 py-3">Last Update</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {cases.map((c, i) => (
+                <tr key={i} onClick={() => setSelectedCase(c)} className="hover:bg-slate-50 cursor-pointer transition-colors">
+                  <td className="px-4 py-3 font-medium text-purple-600">{c.id}</td>
+                  <td className="px-4 py-3 text-slate-800 font-bold">{c.type}</td>
+                  <td className="px-4 py-3">
+                    <span className={`px-2.5 py-1 text-[10px] font-black border rounded-full uppercase bg-${c.color}-100 text-${c.color}-700 border-${c.color}-200`}>
+                      {c.status}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 text-slate-500">{c.date}</td>
+                  <td className="px-4 py-3 text-slate-500">{c.update}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 };
@@ -732,20 +825,26 @@ const TrackPage: React.FC<{ t: any }> = ({ t }) => {
       </div>
 
       {searchResult && (
-        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="p-6 bg-purple-50 rounded-3xl border border-purple-100 space-y-4">
-           <div className="flex items-center justify-between">
-              <p className="text-sm font-black text-purple-900">{searchResult.id}</p>
-              <span className="px-2 py-0.5 bg-purple-200 text-purple-700 text-[9px] font-black rounded uppercase">Active</span>
-           </div>
-           <div className="space-y-1">
-              <p className="text-[10px] font-black text-purple-400 uppercase tracking-widest">Current Status</p>
-              <p className="text-lg font-black text-slate-800">{searchResult.status}</p>
-              <p className="text-[10px] text-slate-400">Last Updated: {searchResult.update}</p>
-           </div>
-           <div className="h-1.5 w-full bg-purple-200 rounded-full overflow-hidden">
-              <div className="h-full bg-purple-600" style={{ width: `${(searchResult.stage/5)*100}%` }} />
-           </div>
-        </motion.div>
+        <div className="space-y-6">
+          <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="p-6 bg-purple-50 rounded-3xl border border-purple-100 space-y-4">
+             <div className="flex items-center justify-between">
+                <p className="text-sm font-black text-purple-900">{searchResult.id}</p>
+                <span className="px-2 py-0.5 bg-purple-200 text-purple-700 text-[9px] font-black rounded uppercase">Active</span>
+             </div>
+             <div className="space-y-1">
+                <p className="text-[10px] font-black text-purple-400 uppercase tracking-widest">Current Status</p>
+                <p className="text-lg font-black text-slate-800">{searchResult.status}</p>
+                <p className="text-[10px] text-slate-400">Last Updated: {searchResult.update}</p>
+             </div>
+             <div className="h-1.5 w-full bg-purple-200 rounded-full overflow-hidden">
+                <div className="h-full bg-purple-600" style={{ width: `${(searchResult.stage/5)*100}%` }} />
+             </div>
+          </motion.div>
+
+          <div className="bg-white rounded-[3rem] p-6 border border-slate-100 shadow-xl relative overflow-hidden">
+             <CaseRoutingSystem role="citizen" caseId={searchResult.id} />
+          </div>
+        </div>
       )}
 
       {error && (

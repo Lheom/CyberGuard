@@ -3,7 +3,7 @@ import {
   Bell, Search, Briefcase, LayoutDashboard, Shield, Clock, Users, Activity, 
   LogOut, ChevronRight, ShieldAlert, FileText, MessageSquare, CheckCircle2, 
   AlertCircle, Download, Share2, TrendingUp, Award, Eye, Plus, Send, 
-  MoreVertical, Check, Filter, Zap, Info, FileSearch, ExternalLink, Lock, Unlock, Hash, ShieldCheck, Quote, ChevronDown, User
+  MoreVertical, Check, Filter, Zap, Info, FileSearch, ExternalLink, Lock, Unlock, Hash, ShieldCheck, Quote, ChevronDown, User, Globe, Settings
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
@@ -13,6 +13,8 @@ import { motion, AnimatePresence } from 'motion/react';
 import { 
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, LineChart, Line, Cell, AreaChart, Area
 } from 'recharts';
+import { toast } from 'sonner';
+import CaseRoutingSystem from '../components/CaseRoutingSystem';
 
 // --- MOCK DATA ---
 const INITIAL_CASES = [
@@ -50,10 +52,9 @@ const InvestigatorDashboard = () => {
   const [activeTab, setActiveTab] = useState('My Cases');
   const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
   const [cases, setCases] = useState(INITIAL_CASES);
-  const [toast, setToast] = useState<string | null>(null);
   const navigate = useNavigate();
 
-  const showToast = (msg: string) => setToast(msg);
+  const showToast = (msg: string) => toast.success(msg);
 
   const handleLogout = async () => {
     await signOut(auth);
@@ -138,11 +139,20 @@ const InvestigatorDashboard = () => {
           </div>
           
           <div className="flex items-center gap-6">
-            <button className="relative p-2.5 text-slate-400 hover:text-teal-600 hover:bg-teal-50 rounded-2xl transition-all">
+            <button className="relative p-2.5 text-slate-400 hover:text-teal-600 hover:bg-teal-50 rounded-2xl transition-all tooltip-trigger" title="Notifications">
               <Bell className="w-5 h-5" />
               <span className="absolute top-2.5 right-2.5 w-2.5 h-2.5 bg-orange-500 rounded-full ring-4 ring-white"></span>
             </button>
-            <div className="w-10 h-10 rounded-2xl bg-teal-600 flex items-center justify-center text-white font-black shadow-lg shadow-teal-100">
+            <button onClick={() => navigate('/awareness')} className="p-2 text-slate-400 hover:text-teal-600 transition-colors tooltip-trigger" title="Cyber Awareness">
+              <Globe className="w-5 h-5" />
+            </button>
+            <button className="p-2 text-slate-400 hover:text-teal-600 transition-colors tooltip-trigger" title="Settings">
+              <Settings className="w-5 h-5" />
+            </button>
+            <button onClick={handleLogout} className="p-2 text-slate-400 hover:text-rose-600 transition-colors tooltip-trigger" title="Log Out">
+              <LogOut className="w-5 h-5" />
+            </button>
+            <div className="w-10 h-10 rounded-2xl bg-teal-600 flex items-center justify-center text-white font-black shadow-lg shadow-teal-100 ml-2">
               RI
             </div>
           </div>
@@ -367,12 +377,12 @@ const CaseWorkbenchView = ({ cases, selectedId, setSelectedId, showToast }: any)
         </div>
         </div>
 
-        <div className="flex px-10 border-b border-slate-50 bg-white/50">
-           {['Overview', 'Evidence', 'Log', 'Reporting'].map(btn => (
+        <div className="flex px-10 border-b border-slate-50 bg-white/50 overflow-x-auto scrollbar-hide">
+           {['Overview', 'Evidence', 'Log', 'Reporting', 'Routing & Assignment'].map(btn => (
               <button 
                 key={btn}
                 onClick={() => setActiveWorkTab(btn)}
-                className={`relative px-10 py-6 text-xs font-black uppercase tracking-[0.2em] transition-all group ${
+                className={`relative px-10 py-6 text-xs font-black uppercase tracking-[0.2em] transition-all group shrink-0 ${
                   activeWorkTab === btn ? 'text-teal-600' : 'text-slate-400 hover:text-slate-600'
                 }`}
               >
@@ -419,6 +429,12 @@ const CaseWorkbenchView = ({ cases, selectedId, setSelectedId, showToast }: any)
                          </div>
                       </div>
                    </div>
+                </motion.div>
+              )}
+
+              {activeWorkTab === 'Routing & Assignment' && (
+                <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} className="h-full">
+                  <CaseRoutingSystem role="investigator" caseId={activeCase.id} />
                 </motion.div>
               )}
 
@@ -575,7 +591,7 @@ const CollaborationView = () => (
                  </div>
                  <h4 className="text-base font-black text-slate-800 leading-tight italic uppercase tracking-tighter group-hover:text-teal-700 transition-colors">"{c.type}"</h4>
                  <p className="text-[11px] font-bold text-slate-400 uppercase tracking-widest italic">Lead: {c.from}</p>
-                 <button className="w-full h-12 bg-teal-600 text-white text-[10px] font-black uppercase tracking-widest rounded-2xl shadow-xl shadow-teal-100 hover:bg-teal-700 active:scale-95 transition-all">Join Discussion</button>
+                 <button onClick={() => toast.success('Joining discussion...')} className="w-full h-12 bg-teal-600 text-white text-[10px] font-black uppercase tracking-widest rounded-2xl shadow-xl shadow-teal-100 hover:bg-teal-700 active:scale-95 transition-all">Join Discussion</button>
               </div>
            ))}
         </div>
@@ -603,7 +619,7 @@ const CollaborationView = () => (
         </div>
         <div className="p-6 bg-black/40 flex gap-3 border-t border-white/5">
            <input type="text" placeholder="Write message..." className="flex-1 h-12 bg-white/5 border border-white/10 rounded-2xl text-xs text-white px-5 outline-none focus:ring-1 focus:ring-teal-500/50 italic uppercase tracking-widest placeholder:text-white/20" />
-           <button className="w-12 h-12 bg-teal-600 text-white rounded-2xl flex items-center justify-center shadow-lg hover:bg-teal-500 transition-all">
+           <button onClick={() => toast.success('Message encrypted & sent')} className="w-12 h-12 bg-teal-600 text-white rounded-2xl flex items-center justify-center shadow-lg hover:bg-teal-500 transition-all">
              <Send className="w-5 h-5 font-black" />
            </button>
         </div>
