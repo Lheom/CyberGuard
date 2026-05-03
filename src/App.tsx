@@ -9,6 +9,8 @@ import { Toaster } from 'sonner';
 import LandingPage from './pages/LandingPage';
 import Dashboard from './pages/Dashboard';
 import AdminDashboard from './pages/AdminDashboard';
+import CitizenDashboard from './pages/CitizenDashboard';
+import InvestigatorDashboard from './pages/InvestigatorDashboard';
 import CaseDetails from './pages/CaseDetails';
 import AwarenessPortal from './pages/AwarenessPortal';
 import Settings from './pages/Settings';
@@ -27,11 +29,21 @@ function AppRoutes() {
     );
   }
 
+  // Redirect to role-specific dashboard
+  const getDashboardRedirect = () => {
+    if (!user) return <Navigate to="/" />;
+    if (profile?.role === 'admin') return <Navigate to="/admin" />;
+    if (profile?.role === 'investigator') return <Navigate to="/investigator" />;
+    return <Navigate to="/citizen" />;
+  };
+
   return (
     <Routes>
       <Route path="/" element={<Layout><LandingPage /></Layout>} />
-      <Route path="/dashboard" element={user ? (profile?.role === 'admin' ? <Navigate to="/admin" /> : <Layout><Dashboard /></Layout>) : <Navigate to="/" />} />
+      <Route path="/dashboard" element={getDashboardRedirect()} />
       <Route path="/admin" element={user && profile?.role === 'admin' ? <AdminDashboard /> : <Navigate to="/" />} />
+      <Route path="/citizen" element={user && profile?.role === 'citizen' ? <CitizenDashboard /> : <Navigate to="/dashboard" />} />
+      <Route path="/investigator" element={user && profile?.role === 'investigator' ? <InvestigatorDashboard /> : <Navigate to="/dashboard" />} />
       <Route path="/case/:id" element={user ? <Layout><CaseDetails /></Layout> : <Navigate to="/" />} />
       <Route path="/awareness" element={<Layout><AwarenessPortal /></Layout>} />
       <Route path="/settings" element={user ? <Layout><Settings /></Layout> : <Navigate to="/" />} />
