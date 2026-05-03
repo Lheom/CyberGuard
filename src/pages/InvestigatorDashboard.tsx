@@ -190,10 +190,6 @@ const InvestigatorDashboard = () => {
           </div>
         </div>
       </main>
-
-      <AnimatePresence>
-        {toast && <GlobalToast message={toast} onClear={() => setToast(null)} />}
-      </AnimatePresence>
     </div>
   );
 };

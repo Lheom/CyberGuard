@@ -85,6 +85,11 @@ const CitizenDashboard: React.FC = () => {
   const [lang, setLang] = useState<'en' | 'bn'>('en');
   const [activePage, setActivePage] = useState('Home');
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [cases, setCases] = useState([
+    { id: 'DF-2026-0891', type: 'Financial Fraud', date: '2 days ago', status: 'Pending Your Response', color: 'orange', stage: 4, update: 'Today, 09:12 AM' },
+    { id: 'DF-2026-0712', type: 'Hacking', date: '5 days ago', status: 'Under Investigation', color: 'amber', stage: 3, update: 'Yesterday, 14:20 PM' },
+    { id: 'DF-2026-0544', type: 'Harassment', date: '3 weeks ago', status: 'Resolved', color: 'teal', stage: 5, update: '12 Apr 2026' },
+  ]);
   const t = translations[lang];
 
   const handleLogout = async () => {
@@ -257,8 +262,8 @@ const navItems = [
                 className="h-full"
               >
                 {activePage === 'Home' && <HomePage t={t} setActivePage={setActivePage} />}
-                {activePage === 'Report' && <ReportPage t={t} setActivePage={setActivePage} />}
-                {activePage === 'MyCases' && <MyCasesPage t={t} />}
+                {activePage === 'Report' && <ReportPage t={t} setActivePage={setActivePage} setCases={setCases} />}
+                {activePage === 'MyCases' && <MyCasesPage t={t} cases={cases} />}
                 {activePage === 'Track' && <TrackPage t={t} />}
                 {activePage === 'Help' && <HelpPage t={t} />}
               </motion.div>
@@ -372,7 +377,7 @@ const HomePage: React.FC<{ t: any; setActivePage: (page: string) => void }> = ({
   );
 };
 
-const ReportPage: React.FC<{ t: any; setActivePage: (page: string) => void }> = ({ t, setActivePage }) => {
+const ReportPage: React.FC<{ t: any; setActivePage: (page: string) => void; setCases: any }> = ({ t, setActivePage, setCases }) => {
   const [step, setStep] = useState(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
@@ -420,6 +425,15 @@ const ReportPage: React.FC<{ t: any; setActivePage: (page: string) => void }> = 
     setTimeout(() => {
       setIsSubmitting(false);
       setIsSuccess(true);
+      setCases((prev: any) => [{
+        id: 'DF-2026-9821', 
+        type: selectedType || 'Other', 
+        date: 'Just now', 
+        status: 'Submitted', 
+        color: 'blue', 
+        stage: 1, 
+        update: 'Today, Just now'
+      }, ...prev]);
     }, 1500);
   };
 
@@ -597,15 +611,9 @@ const ReportPage: React.FC<{ t: any; setActivePage: (page: string) => void }> = 
   );
 };
 
-const MyCasesPage: React.FC<{ t: any }> = ({ t }) => {
+const MyCasesPage: React.FC<{ t: any; cases: any[] }> = ({ t, cases }) => {
   const [view, setView] = useState<'card'|'list'>('card');
   const [selectedCase, setSelectedCase] = useState<any>(null);
-
-  const cases = [
-    { id: 'DF-2026-0891', type: 'Financial Fraud', date: '2 days ago', status: 'Pending Your Response', color: 'orange', stage: 4, update: 'Today, 09:12 AM' },
-    { id: 'DF-2026-0712', type: 'Hacking', date: '5 days ago', status: 'Under Investigation', color: 'amber', stage: 3, update: 'Yesterday, 14:20 PM' },
-    { id: 'DF-2026-0544', type: 'Harassment', date: '3 weeks ago', status: 'Resolved', color: 'teal', stage: 5, update: '12 Apr 2026' },
-  ];
 
   if (selectedCase) {
     return (

@@ -296,6 +296,7 @@ const mockCases = Array.from({ length: 20 }).map((_, i) => ({
 }));
 
 const CaseManagementTab = () => {
+  const [cases, setCases] = useState(mockCases);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCase, setSelectedCase] = useState<any>(null);
   const [activeCaseTab, setActiveCaseTab] = useState('Overview');
@@ -303,7 +304,7 @@ const CaseManagementTab = () => {
   const itemsPerPage = 8;
   const [selectedRows, setSelectedRows] = useState<Set<string>>(new Set());
 
-  const filteredCases = mockCases.filter(c => 
+  const filteredCases = cases.filter(c => 
     c.id.toLowerCase().includes(searchTerm.toLowerCase()) || 
     c.complainant.toLowerCase().includes(searchTerm.toLowerCase())
   );
@@ -351,6 +352,7 @@ const CaseManagementTab = () => {
         {selectedRows.size > 0 && (
           <button 
             onClick={() => {
+              setCases(prev => prev.map(c => selectedRows.has(c.id) ? { ...c, investigator: 'Inv. Newly Assigned', status: 'Under Investigation' } : c));
               toast.success(`Assigned investigators to ${selectedRows.size} cases`);
               setSelectedRows(new Set());
             }}
@@ -487,12 +489,18 @@ const CaseManagementTab = () => {
                   <div>
                     <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Assignment</h4>
                     <select 
-                      onChange={(e) => toast.success(`Assigned to ${e.target.value}`)}
+                      onChange={(e) => {
+                         setCases(prev => prev.map(c => c.id === selectedCase.id ? { ...c, investigator: e.target.value } : c));
+                         setSelectedCase(prev => ({ ...prev, investigator: e.target.value }));
+                         toast.success(`Assigned to ${e.target.value}`);
+                      }}
                       className="w-full p-4 border border-slate-200 rounded-2xl text-sm font-bold bg-slate-50 focus:ring-2 focus:ring-teal-500 outline-none"
+                      value={selectedCase.investigator}
                     >
-                      <option>Inspector Rahman (CID)</option>
-                      <option>Inspector Kabir (DMP)</option>
-                      <option>Reassign to different agency...</option>
+                      <option value="Inspector Rahman (CID)">Inspector Rahman (CID)</option>
+                      <option value="Inspector Kabir (DMP)">Inspector Kabir (DMP)</option>
+                      <option value="Pending">Pending</option>
+                      <option value="Reassign to different agency...">Reassign to different agency...</option>
                     </select>
                   </div>
 
@@ -557,13 +565,18 @@ const CaseManagementTab = () => {
             </div>
             <div className="p-6 border-t border-slate-100 bg-white flex gap-4">
               <button 
-                onClick={() => toast.error(`Case ${selectedCase.id} escalated!`)}
+                onClick={() => {
+                  setCases(prev => prev.map(c => c.id === selectedCase.id ? { ...c, status: 'Escalated', priority: 'High' } : c));
+                  toast.error(`Case ${selectedCase.id} escalated!`);
+                  setSelectedCase(null);
+                }}
                 className="flex-1 py-4 bg-rose-50 text-rose-700 font-black uppercase tracking-widest rounded-2xl border-2 border-rose-100 hover:bg-rose-100 transition-colors text-[10px]"
               >
                 Escalate Case
               </button>
               <button 
                 onClick={() => {
+                  setCases(prev => prev.map(c => c.id === selectedCase.id ? { ...c, status: 'Resolved' } : c));
                   toast.success(`Case ${selectedCase.id} closed`);
                   setSelectedCase(null);
                 }}
