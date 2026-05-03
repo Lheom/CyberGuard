@@ -397,7 +397,16 @@ const AdminView = () => {
 // --- INVESTIGATOR VIEW ---
 const InvestigatorView = ({ caseId = "DF-2026-0891" }) => {
   const [routedStage, setRoutedStage] = useState(0);
+  const [flagSubmitted, setFlagSubmitted] = useState(false);
+  const [showInternalReassign, setShowInternalReassign] = useState(false);
   
+  const CID_SUBDIVISIONS = [
+    "CID - Financial Fraud Division", 
+    "CID - Cyber Terrorism Unit", 
+    "CID - Digital Forensics Lab", 
+    "CID - Social Media Monitoring"
+  ];
+
   useEffect(() => {
     // animate fill
     const t = setTimeout(() => setRoutedStage(1), 300);
@@ -465,17 +474,50 @@ const InvestigatorView = ({ caseId = "DF-2026-0891" }) => {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-        <button className="bg-white p-8 rounded-[2.5rem] border border-slate-100 shadow-sm text-left group hover:scale-[1.02] transition-all hover:bg-teal-50 hover:border-teal-200">
+        <button onClick={() => setShowInternalReassign(true)} className="bg-white p-8 rounded-[2.5rem] border border-slate-100 shadow-sm text-left group hover:scale-[1.02] transition-all hover:bg-teal-50 hover:border-teal-200">
           <div className="w-12 h-12 bg-teal-100 text-teal-600 rounded-2xl flex items-center justify-center mb-6 group-hover:bg-teal-600 group-hover:text-white transition-colors"><Briefcase className="w-5 h-5"/></div>
           <h4 className="text-lg font-black text-slate-800 uppercase tracking-tighter mb-2">Internal Reassign</h4>
           <p className="text-xs text-slate-500 font-medium">Transfer to another unit or subdivision within CID Cyber Police.</p>
         </button>
-        <button className="bg-white p-8 rounded-[2.5rem] border border-slate-100 shadow-sm text-left group hover:scale-[1.02] transition-all hover:bg-amber-50 hover:border-amber-200">
-          <div className="w-12 h-12 bg-amber-100 text-amber-600 rounded-2xl flex items-center justify-center mb-6 group-hover:bg-amber-600 group-hover:text-white transition-colors"><Share2 className="w-5 h-5"/></div>
-          <h4 className="text-lg font-black text-slate-800 uppercase tracking-tighter mb-2">Flag for External Re-route</h4>
-          <p className="text-xs text-slate-500 font-medium">Request transfer to a completely different agency (e.g. PCSWC, DMP).</p>
-        </button>
+        
+        {flagSubmitted ? (
+          <div className="bg-slate-50 p-8 rounded-[2.5rem] border border-slate-200 shadow-inner text-left flex flex-col justify-center animate-in fade-in zoom-in duration-300">
+            <div className="flex items-center gap-4 mb-3">
+              <div className="w-10 h-10 bg-emerald-100 text-emerald-600 rounded-2xl flex items-center justify-center flex-shrink-0">
+                <CheckCircle2 className="w-5 h-5" />
+              </div>
+              <h4 className="text-lg font-black text-slate-700 uppercase tracking-tighter">Flag Submitted</h4>
+            </div>
+            <p className="text-xs text-slate-500 font-medium ml-14">Awaiting Admin manual review for external re-routing.</p>
+          </div>
+        ) : (
+          <button onClick={() => setFlagSubmitted(true)} className="bg-white p-8 rounded-[2.5rem] border border-slate-100 shadow-sm text-left group hover:scale-[1.02] transition-all hover:bg-amber-50 hover:border-amber-200">
+            <div className="w-12 h-12 bg-amber-100 text-amber-600 rounded-2xl flex items-center justify-center mb-6 group-hover:bg-amber-600 group-hover:text-white transition-colors"><Share2 className="w-5 h-5"/></div>
+            <h4 className="text-lg font-black text-slate-800 uppercase tracking-tighter mb-2">Flag for External Re-route</h4>
+            <p className="text-xs text-slate-500 font-medium">Request transfer to a completely different agency (e.g. PCSWC, DMP).</p>
+          </button>
+        )}
       </div>
+
+      <AnimatePresence>
+        {showInternalReassign && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+            <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" onClick={() => setShowInternalReassign(false)} />
+            <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} className="bg-white w-full max-w-md rounded-[3rem] p-8 shadow-2xl relative z-10 border border-slate-100">
+              <h3 className="text-xl font-black text-slate-800 uppercase tracking-tighter mb-6">Reassign within Agency</h3>
+              <p className="text-xs text-slate-500 mb-6 font-medium">Select a CID sub-division to transfer this case to. The receiving investigator will be notified immediately.</p>
+              <div className="space-y-3 mb-8">
+                {CID_SUBDIVISIONS.map((sub, i) => (
+                  <button key={i} onClick={() => { setShowInternalReassign(false); toast.success(`Case reassigned to ${sub}`); }} className="w-full text-left p-4 rounded-2xl border border-slate-200 hover:border-teal-500 hover:bg-teal-50 transition-all font-bold text-sm text-slate-700">
+                    {sub}
+                  </button>
+                ))}
+              </div>
+              <button onClick={() => setShowInternalReassign(false)} className="w-full py-4 text-[10px] font-black uppercase tracking-widest text-slate-400 hover:text-slate-600 transition-colors">Cancel</button>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };
@@ -485,24 +527,26 @@ const CitizenView = ({ status = "Routed" }) => {
   const steps = [
     { label: "Complaint Received", done: true, time: "May 3, 10:00 AM" },
     { label: "Under Review", done: true, time: "May 3, 10:02 AM" },
-    { label: "Routed to Specialists", done: true, active: true, time: "May 3, 10:15 AM" },
+    { label: "Assigned to Specialists", done: true, active: true, time: "May 3, 10:15 AM" },
     { label: "Investigation Started", done: false },
     { label: "Resolution", done: false }
   ];
 
+  const needsAction = status === 'action_required';
+
   return (
-    <div className="space-y-8 animate-in fade-in duration-500">
-      <div className="bg-white p-8 rounded-[3rem] shadow-xl border border-slate-100">
+    <div className="space-y-8 animate-in fade-in duration-500 pb-12 max-w-2xl mx-auto w-full">
+      <div className="bg-white p-8 rounded-[3rem] shadow-sm border border-slate-100">
         <h3 className="text-xl font-black text-slate-900 uppercase tracking-tighter mb-8">Your Case Journey</h3>
         
         {/* Stepper */}
-        <div className="relative flex justify-between items-center px-4 md:px-10 overflow-x-auto pb-6 scrollbar-hide">
+        <div className="relative flex justify-between items-center px-2 md:px-10 overflow-x-auto pb-6 scrollbar-hide">
           <div className="absolute left-10 right-10 top-5 h-1 bg-slate-100 -z-10" />
-          <div className="absolute left-10 top-5 h-1 bg-teal-500 -z-10 transition-all duration-1000" style={{ right: '50%' }} />
+          <motion.div initial={{ right: '100%' }} animate={{ right: '50%' }} transition={{ duration: 1, ease: 'easeOut' }} className="absolute left-10 top-5 h-1 bg-teal-500 -z-10" />
 
           {steps.map((st, i) => (
             <div key={i} className="flex flex-col items-center gap-3 relative z-10 w-24 flex-shrink-0">
-              <div className={`w-10 h-10 rounded-full flex items-center justify-center transition-all bg-white border-4 ${st.done ? 'border-teal-500 text-teal-500' : 'border-slate-200 text-slate-300'} ${st.active ? 'ring-4 ring-teal-50 scale-110 shadow-lg' : ''}`}>
+              <div className={`w-10 h-10 rounded-full flex items-center justify-center transition-all duration-500 bg-white border-4 ${st.done ? 'border-teal-500 text-teal-500' : 'border-slate-200 text-slate-300'} ${st.active ? 'ring-4 ring-teal-50 scale-110 shadow-lg' : ''}`}>
                 {st.done ? <CheckCircle2 className="w-5 h-5" /> : <div className="w-2 h-2 rounded-full bg-slate-300"/>}
               </div>
               <div className="text-center">
@@ -514,15 +558,22 @@ const CitizenView = ({ status = "Routed" }) => {
         </div>
       </div>
 
-      <div className="bg-teal-50 p-8 md:p-10 rounded-[3rem] border border-teal-100 flex flex-col md:flex-row gap-8 items-center text-center md:text-left">
-        <div className="w-20 h-20 bg-teal-100 text-teal-600 rounded-full flex items-center justify-center flex-shrink-0 shadow-inner">
-          <ShieldCheck className="w-10 h-10" />
+      <div className={`p-8 md:p-10 rounded-[3rem] border transition-all ${needsAction ? 'bg-amber-50 border-amber-200 shadow-md' : 'bg-teal-50 border-teal-100'} flex flex-col md:flex-row gap-8 items-center text-center md:text-left`}>
+        <div className={`w-20 h-20 rounded-full flex items-center justify-center flex-shrink-0 shadow-inner ${needsAction ? 'bg-amber-100 text-amber-600' : 'bg-teal-100 text-teal-600'}`}>
+          {needsAction ? <AlertCircle className="w-10 h-10" /> : <ShieldCheck className="w-10 h-10" />}
         </div>
-        <div>
-          <h4 className="text-2xl font-black text-slate-900 uppercase tracking-tighter mb-2">Being Investigated</h4>
-          <p className="text-sm font-medium text-slate-600 leading-relaxed max-w-2xl">
-            Specialists have received your complaint and are reviewing the submitted evidence to build a case file. You will be notified of any major updates or if more information is required via SMS and this portal.
+        <div className="flex-1">
+          <h4 className="text-2xl font-black text-slate-900 uppercase tracking-tighter mb-2">{needsAction ? 'Action Required from You' : 'Assigned to Specialists'}</h4>
+          <p className="text-sm font-medium text-slate-600 leading-relaxed">
+            {needsAction 
+              ? 'The assigned investigation team requires additional information to proceed with your case. Please submit it via the evidence upload portal.'
+              : 'Specialists have received your complaint and are reviewing the submitted evidence to build a case file. You will be notified of any major updates.'}
           </p>
+          {needsAction && (
+             <button className="mt-6 px-8 py-4 bg-teal-600 text-white rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-teal-700 transition-colors shadow-md hover:scale-[1.02] hover:shadow-lg w-full md:w-auto">
+                Submit Additional Information
+             </button>
+          )}
         </div>
       </div>
 

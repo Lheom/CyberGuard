@@ -631,34 +631,9 @@ const MyCasesPage: React.FC<{ t: any }> = ({ t }) => {
 
           <div className="h-px bg-slate-100 w-full" />
 
-          {/* Timeline */}
-          <div className="space-y-8">
-            <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] flex items-center gap-2">
-              <Clock className="w-4 h-4" /> Case Lifecycle Status
-            </h3>
-            <div className="relative border-l-2 border-slate-100 ml-4 space-y-12 py-4">
-              {[
-                { label: 'Complaint Received', done: true, time: '26 Apr 10:00 AM' },
-                { label: 'Under Review', done: true, time: '26 Apr 14:00 PM' },
-                { label: 'Routed to Agency', done: true, time: '27 Apr 09:42 AM', desc: 'Routed to CID Cyber Police Centre.' },
-                { label: 'Investigation Opened', done: selectedCase.stage >= 4, time: selectedCase.stage >= 4 ? 'Today' : 'Pending', active: selectedCase.stage === 4 },
-                { label: 'Evidence Review', done: selectedCase.stage >= 5, time: 'Pending', active: selectedCase.stage === 5 }
-              ].map((s, i) => (
-                <div key={i} className="relative pl-10 group">
-                  <div className={`absolute w-5 h-5 rounded-full -left-[11px] top-1 z-10 transition-all ${
-                    s.done ? 'bg-teal-600 ring-8 ring-teal-50 shadow-lg shadow-teal-100' : 'bg-slate-100 ring-8 ring-white'
-                  } ${s.active ? 'animate-pulse' : ''}`} />
-                  <div className={`space-y-1 ${s.done ? 'opacity-100' : 'opacity-40'}`}>
-                    <p className={`text-base font-black uppercase tracking-tight ${s.done ? 'text-slate-900' : 'text-slate-400'}`}>{s.label}</p>
-                    <div className="flex items-center gap-3">
-                      {s.time && <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{s.time}</p>}
-                      {s.desc && <span className="w-1 h-1 bg-slate-200 rounded-full" />}
-                      {s.desc && <p className="text-[11px] font-bold text-slate-500 italic">{s.desc}</p>}
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
+          {/* Timeline / Case Routing System */}
+          <div className="relative overflow-hidden w-full -mx-2 md:mx-0">
+            <CaseRoutingSystem role="citizen" status={selectedCase.status === 'Pending Your Response' ? 'action_required' : 'Routed'} />
           </div>
 
           {selectedCase.id === 'DF-2026-0891' && (

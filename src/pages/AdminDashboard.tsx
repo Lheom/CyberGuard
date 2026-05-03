@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
+import { motion, AnimatePresence } from 'motion/react';
 import {
   PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend,
   LineChart, Line, XAxis, YAxis, CartesianGrid
@@ -32,7 +33,7 @@ const AdminDashboard = () => {
   const menuItems = [
     { id: 'Overview', icon: LayoutDashboard },
     { id: 'Case Management', icon: Briefcase },
-    { id: 'AI Routing Monitor', icon: Activity },
+    { id: 'AI Routing Monitor', icon: Activity, badge: 3 },
     { id: 'User Management', icon: Users },
     { id: 'Evidence Vault', icon: Shield },
     { id: 'Audit Logs', icon: FileText },
@@ -43,35 +44,42 @@ const AdminDashboard = () => {
   return (
     <div className="flex h-screen w-full bg-slate-50 font-sans text-slate-900 overflow-hidden">
       {/* Sidebar */}
-      <aside className="w-[220px] bg-[#0F172A] flex flex-col flex-shrink-0 relative z-10 transition-all duration-300">
-        <div className="p-4 flex flex-col gap-1 border-b border-white/10">
+      <aside className="w-[260px] bg-slate-900 flex flex-col flex-shrink-0 relative z-10 transition-all duration-300">
+        <div className="p-6 flex flex-col gap-1 border-b border-white/10">
           <div className="flex items-center gap-2">
-            <Shield className="w-6 h-6 text-blue-500" />
-            <h1 className="text-white font-bold text-xl tracking-tight">CyberGuard</h1>
+            <Shield className="w-8 h-8 text-teal-500" />
+            <h1 className="text-white font-bold text-2xl tracking-tight">CyberGuard</h1>
           </div>
-          <span className="text-[10px] text-blue-500/50 font-black uppercase tracking-widest leading-none">Admin Control</span>
+          <span className="text-[10px] text-teal-500/50 font-black uppercase tracking-widest leading-none mt-2">Admin Control</span>
         </div>
         
-        <nav className="flex-1 py-4 space-y-1 overflow-y-auto">
+        <nav className="flex-1 py-6 px-4 space-y-2 overflow-y-auto">
           {menuItems.map(item => (
             <button
               key={item.id}
               onClick={() => setActiveTab(item.id)}
-              className={`w-full flex items-center gap-3 px-4 py-2.5 text-sm transition-colors ${
+              className={`w-full flex items-center justify-between px-4 py-3 text-sm font-bold rounded-2xl transition-all duration-200 ${
                 activeTab === item.id 
-                ? 'bg-blue-600/10 text-blue-400 border-r-2 border-blue-500' 
+                ? 'bg-teal-500/10 text-teal-400' 
                 : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
               }`}
             >
-              <item.icon className="w-4 h-4" />
-              <span>{item.id}</span>
+              <div className="flex items-center gap-3">
+                <item.icon className={`w-5 h-5 ${activeTab === item.id ? 'text-teal-400' : 'text-slate-500'}`} />
+                <span>{item.id}</span>
+              </div>
+              {item.badge && item.badge > 0 && (
+                <span className="w-5 h-5 flex items-center justify-center rounded-full bg-amber-500 text-white text-[10px] font-black animate-pulse">
+                  {item.badge}
+                </span>
+              )}
             </button>
           ))}
         </nav>
         
-        <div className="p-4 border-t border-white/10">
-          <button onClick={handleLogout} className="flex items-center gap-2 text-slate-400 hover:text-slate-200 text-sm transition-colors w-full px-2 py-2 rounded">
-            <LogOut className="w-4 h-4" />
+        <div className="p-6 border-t border-white/10">
+          <button onClick={handleLogout} className="flex items-center gap-3 text-slate-400 hover:text-rose-400 text-sm font-bold transition-colors w-full px-4 py-3 rounded-2xl hover:bg-white/5">
+            <LogOut className="w-5 h-5" />
             Sign Out
           </button>
         </div>
@@ -92,22 +100,22 @@ const AdminDashboard = () => {
               <Bell className="w-5 h-5" />
               <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full"></span>
             </button>
-            <button onClick={() => navigate('/awareness')} className="p-2 text-slate-400 hover:text-blue-600 transition-colors tooltip-trigger" title="Cyber Awareness">
+            <button onClick={() => navigate('/awareness')} className="p-2 text-slate-400 hover:text-teal-600 transition-colors tooltip-trigger" title="Cyber Awareness">
               <Globe className="w-5 h-5" />
             </button>
-            <button className="p-2 text-slate-400 hover:text-blue-600 transition-colors tooltip-trigger" title="Settings">
+            <button className="p-2 text-slate-400 hover:text-teal-600 transition-colors tooltip-trigger" title="Settings">
               <Settings className="w-5 h-5" />
             </button>
-            <button onClick={handleLogout} className="p-2 text-slate-400 hover:text-red-600 transition-colors tooltip-trigger" title="Sign Out">
+            <button onClick={handleLogout} className="p-2 text-slate-400 hover:text-rose-600 transition-colors tooltip-trigger" title="Sign Out">
               <LogOut className="w-5 h-5" />
             </button>
             
             <div className="flex items-center gap-3 border-l border-slate-200 pl-6">
               <div className="text-right hidden sm:block">
                 <p className="text-sm font-bold text-slate-900 leading-tight">{profile?.displayName || 'Admin User'}</p>
-                <p className="text-xs text-blue-600 font-medium">System Administrator</p>
+                <p className="text-xs text-teal-600 font-medium">System Administrator</p>
               </div>
-              <div className="w-9 h-9 rounded-full bg-blue-100 border border-blue-200 flex items-center justify-center text-blue-700 font-bold">
+              <div className="w-10 h-10 rounded-2xl bg-teal-100 flex items-center justify-center text-teal-700 font-black shadow-sm">
                 {profile?.displayName?.charAt(0) || 'A'}
               </div>
             </div>
@@ -136,14 +144,14 @@ const AdminDashboard = () => {
 
 const OverviewTab = () => {
   const [activityFeed, setActivityFeed] = useState([
-    { id: 1, time: '2 mins ago', type: 'New Case', desc: 'Case DF-2026-1021 submitted by citizen.', color: 'bg-blue-500' },
-    { id: 2, time: '5 mins ago', type: 'AI Routed', desc: 'Case DF-2026-1020 routed to CID Cyber Police.', color: 'bg-teal-500' },
-    { id: 3, time: '12 mins ago', type: 'Assigned', desc: 'Inv. Rahman assigned to DF-2026-0988.', color: 'bg-purple-500' },
-    { id: 4, time: '28 mins ago', type: 'Evidence Uploaded', desc: '3 files added to DF-2026-0992.', color: 'bg-amber-500' },
-    { id: 5, time: '1 hour ago', type: 'Resolved', desc: 'Case DF-2026-0814 closed (Prosecution recommended).', color: 'bg-green-500' },
-    { id: 6, time: '1.5 hours ago', type: 'User Registered', desc: 'New investigator account created (INV-0102).', color: 'bg-slate-500' },
-    { id: 7, time: '2 hours ago', type: 'AI Routed', desc: 'Case DF-2026-1019 routed to DMP CCD.', color: 'bg-teal-500' },
-    { id: 8, time: '2.5 hours ago', type: 'New Case', desc: 'Case DF-2026-1018 submitted by citizen.', color: 'bg-blue-500' },
+    { id: 1, time: '2 mins ago', type: 'Re-route Approved', desc: 'Case DF-2026-1021 routed to CID Cyber Police.', color: 'bg-teal-600' },
+    { id: 2, time: '5 mins ago', type: 'AI Routed (Flagged)', desc: 'Case DF-2026-1020 routed to CID Cyber Police.', color: 'bg-amber-500' },
+    { id: 3, time: '12 mins ago', type: 'Manual Review Required', desc: 'Inv. Rahman assigned to DF-2026-0988.', color: 'bg-rose-500' },
+    { id: 4, time: '28 mins ago', type: 'Evidence Uploaded', desc: '3 files added to DF-2026-0992.', color: 'bg-blue-500' },
+    { id: 5, time: '1 hour ago', type: 'Resolved', desc: 'Case DF-2026-0814 closed (Prosecution recommended).', color: 'bg-emerald-500' },
+    { id: 6, time: '1.5 hours ago', type: 'Re-route Request', desc: 'New investigator account created (INV-0102).', color: 'bg-purple-500' },
+    { id: 7, time: '2 hours ago', type: 'AI Routed (Auto)', desc: 'Case DF-2026-1019 routed to DMP CCD.', color: 'bg-teal-600' },
+    { id: 8, time: '2.5 hours ago', type: 'New Case', desc: 'Case DF-2026-1018 submitted by citizen.', color: 'bg-slate-500' },
   ]);
 
   useEffect(() => {
@@ -166,7 +174,7 @@ const OverviewTab = () => {
     { label: 'Total Cases (all time)', value: '1,284', trend: 'green' },
     { label: 'Active Cases', value: '347', trend: 'amber' },
     { label: 'Resolved This Month', value: '89', trend: 'green' },
-    { label: 'AI Auto-Routed Today', value: '23', trend: 'green' },
+    { label: 'AI Auto-Routed Today', value: '23', sub: '2 flagged · 1 manual review', trend: 'green' },
     { label: 'Pending Manual Review', value: '14', trend: 'red' },
     { label: 'Avg. Resolution Time', value: '6.2 days', trend: 'amber' },
   ];
@@ -192,22 +200,23 @@ const OverviewTab = () => {
       {/* KPIs */}
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
         {kpis.map((kpi, i) => (
-          <div key={i} className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col justify-between">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[28px] font-medium text-slate-800 leading-none">{kpi.value}</span>
-              <div className={`w-2.5 h-2.5 rounded-full ${
-                kpi.trend === 'green' ? 'bg-emerald-500' : kpi.trend === 'red' ? 'bg-red-500' : 'bg-amber-500'
+          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.08 }} key={i} className="bg-white p-6 rounded-[2.5rem] border border-slate-200 shadow-sm flex flex-col justify-between hover:scale-[1.02] hover:shadow-md transition-all duration-200">
+            <div className="flex items-center justify-between mb-4">
+              <span className="text-3xl font-bold text-slate-800 leading-none">{kpi.value}</span>
+              <div className={`w-3 h-3 rounded-full ${
+                kpi.trend === 'green' ? 'bg-emerald-500' : kpi.trend === 'red' ? 'bg-rose-500' : 'bg-amber-500'
               }`} />
             </div>
-            <p className="text-xs font-medium text-slate-500 uppercase tracking-wide">{kpi.label}</p>
-          </div>
+            {kpi.sub && <p className="text-xs font-medium text-slate-500 mb-1">{kpi.sub}</p>}
+            <p className="text-xs font-black text-slate-400 uppercase tracking-widest">{kpi.label}</p>
+          </motion.div>
         ))}
       </div>
 
       {/* Charts */}
       <div className="flex flex-col lg:flex-row gap-6">
-        <div className="flex-1 lg:w-3/5 bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-          <h3 className="text-base font-bold text-slate-800 mb-6">Case Volume Over Time</h3>
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.4 }} className="flex-1 lg:w-3/5 bg-white p-8 rounded-[3rem] border border-slate-200 shadow-sm hover:scale-[1.02] hover:shadow-md transition-all duration-200">
+          <h3 className="text-xs font-black uppercase tracking-widest text-slate-400 mb-6">Case Volume Over Time</h3>
           <div className="h-[300px] w-full">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={lineData} margin={{ top: 5, right: 20, bottom: 5, left: 0 }}>
@@ -215,16 +224,16 @@ const OverviewTab = () => {
                 <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#64748B' }} />
                 <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#64748B' }} />
                 <Tooltip 
-                  contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
+                  contentStyle={{ borderRadius: '16px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }}
                 />
                 <Line type="monotone" dataKey="submitted" stroke="#3B82F6" strokeWidth={3} dot={false} activeDot={{ r: 6 }} name="Submitted" />
-                <Line type="monotone" dataKey="resolved" stroke="#14B8A6" strokeWidth={3} dot={false} activeDot={{ r: 6 }} name="Resolved" />
+                <Line type="monotone" dataKey="resolved" stroke="#0D9488" strokeWidth={3} dot={false} activeDot={{ r: 6 }} name="Resolved" />
               </LineChart>
             </ResponsiveContainer>
           </div>
-        </div>
-        <div className="lg:w-2/5 bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex flex-col">
-          <h3 className="text-base font-bold text-slate-800 mb-2">Case Distribution by Crime Type</h3>
+        </motion.div>
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.5 }} className="lg:w-2/5 bg-white p-8 rounded-[3rem] border border-slate-200 shadow-sm flex flex-col hover:scale-[1.02] hover:shadow-md transition-all duration-200">
+          <h3 className="text-xs font-black uppercase tracking-widest text-slate-400 mb-6">Case Distribution</h3>
           <div className="flex-1 min-h-[200px] w-full relative -ml-4">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
@@ -233,40 +242,40 @@ const OverviewTab = () => {
                     <Cell key={`cell-${index}`} fill={entry.color} />
                   ))}
                 </Pie>
-                <Tooltip formatter={(value) => `${value}%`} contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }} />
+                <Tooltip formatter={(value) => `${value}%`} contentStyle={{ borderRadius: '16px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }} />
               </PieChart>
             </ResponsiveContainer>
           </div>
           <div className="grid grid-cols-2 gap-x-2 gap-y-3 mt-4">
             {pieData.map((item, i) => (
               <div key={i} className="flex items-center gap-2">
-                <div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: item.color }} />
-                <span className="text-[11px] font-medium text-slate-600 truncate">{item.name} ({item.value}%)</span>
+                <div className="w-3 h-3 rounded-full flex-shrink-0" style={{ backgroundColor: item.color }} />
+                <span className="text-[11px] font-bold text-slate-600 truncate">{item.name} ({item.value}%)</span>
               </div>
             ))}
           </div>
-        </div>
+        </motion.div>
       </div>
 
       {/* Activity Feed */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-100 bg-slate-50/50">
-          <h3 className="text-base font-bold text-slate-800">Recent Activity Feed</h3>
+      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.6 }} className="bg-white rounded-[3rem] border border-slate-200 shadow-sm overflow-hidden hover:shadow-md transition-all duration-200">
+        <div className="px-8 py-6 border-b border-slate-100 bg-slate-50/50">
+          <h3 className="text-xs font-black uppercase tracking-widest text-slate-400">Recent Activity Feed</h3>
         </div>
         <div className="p-0">
           {activityFeed.map((item, i) => (
-            <div key={item.id} className={`flex items-start gap-4 px-6 py-4 ${i !== activityFeed.length - 1 ? 'border-b border-slate-100' : ''} hover:bg-slate-50 transition-colors`}>
-              <div className="w-24 text-xs font-semibold text-slate-400 mt-1 flex-shrink-0">{item.time}</div>
+            <div key={item.id} className={`flex items-start gap-4 px-8 py-5 ${i !== activityFeed.length - 1 ? 'border-b border-slate-100' : ''} hover:bg-slate-50 transition-colors`}>
+              <div className="w-24 text-[11px] font-bold text-slate-400 mt-1 flex-shrink-0">{item.time}</div>
               <div className="flex-1 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
-                <span className={`px-2.5 py-1 text-[10px] font-bold uppercase rounded-full text-white tracking-wide shrink-0 inline-flex items-center justify-center ${item.color}`}>
+                <span className={`px-3 py-1 text-[10px] font-black uppercase rounded-full text-white tracking-widest shrink-0 inline-flex items-center justify-center ${item.color}`}>
                   {item.type}
                 </span>
-                <p className="text-sm text-slate-600">{item.desc}</p>
+                <p className="text-sm text-slate-600 font-medium">{item.desc}</p>
               </div>
             </div>
           ))}
         </div>
-      </div>
+      </motion.div>
     </div>
   );
 };
@@ -289,6 +298,7 @@ const mockCases = Array.from({ length: 20 }).map((_, i) => ({
 const CaseManagementTab = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCase, setSelectedCase] = useState<any>(null);
+  const [activeCaseTab, setActiveCaseTab] = useState('Overview');
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 8;
   const [selectedRows, setSelectedRows] = useState<Set<string>>(new Set());
@@ -321,19 +331,19 @@ const CaseManagementTab = () => {
   return (
     <div className="space-y-4">
       {/* Filters and Actions */}
-      <div className="flex flex-col sm:flex-row justify-between items-center gap-4 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+      <div className="flex flex-col sm:flex-row justify-between items-center gap-4 bg-white p-6 rounded-[2.5rem] border border-slate-200 shadow-sm">
         <div className="flex items-center gap-3 w-full sm:w-auto">
           <div className="relative w-full sm:w-64">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <Search className="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
             <input 
               type="text" 
               placeholder="Search Case ID or complainant..." 
-              className="w-full pl-9 pr-4 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
+              className="w-full pl-11 pr-4 py-3 border border-slate-200 rounded-2xl text-sm focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none transition-all"
               value={searchTerm}
               onChange={e => setSearchTerm(e.target.value)}
             />
           </div>
-          <button className="flex items-center gap-2 px-4 py-2 border border-slate-200 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-50">
+          <button className="flex items-center gap-2 px-6 py-3 border border-slate-200 rounded-2xl text-sm font-bold text-slate-600 hover:bg-slate-50 transition-all active:scale-95">
             <Filter className="w-4 h-4" /> Filters
           </button>
         </div>
@@ -344,7 +354,7 @@ const CaseManagementTab = () => {
               toast.success(`Assigned investigators to ${selectedRows.size} cases`);
               setSelectedRows(new Set());
             }}
-            className="w-full sm:w-auto px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors shadow-sm"
+            className="w-full sm:w-auto px-6 py-3 bg-teal-600 text-white rounded-2xl text-sm font-bold hover:bg-teal-700 transition-colors shadow-sm active:scale-95"
           >
             Assign Investigator ({selectedRows.size})
           </button>
@@ -352,12 +362,12 @@ const CaseManagementTab = () => {
       </div>
 
       {/* Table */}
-      <div className="bg-white border text-sm border-slate-200 rounded-xl shadow-sm overflow-hidden overflow-x-auto">
+      <div className="bg-white border text-sm border-slate-200 rounded-[2.5rem] shadow-sm overflow-hidden overflow-x-auto">
         <table className="w-full text-left whitespace-nowrap">
-          <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-medium tracking-wide">
+          <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-black tracking-widest text-[10px] uppercase">
             <tr>
-              <th className="px-4 py-3 w-10">
-                <input type="checkbox" className="rounded border-slate-300 text-blue-600 focus:ring-blue-500" 
+              <th className="px-6 py-4 w-10">
+                <input type="checkbox" className="rounded border-slate-300 text-teal-600 focus:ring-teal-500 w-4 h-4" 
                   onChange={(e) => {
                     if (e.target.checked) setSelectedRows(new Set(displayedCases.map(c => c.id)));
                     else setSelectedRows(new Set());
@@ -365,59 +375,59 @@ const CaseManagementTab = () => {
                   checked={selectedRows.size === displayedCases.length && displayedCases.length > 0} 
                 />
               </th>
-              <th className="px-4 py-3">Case ID</th>
-              <th className="px-4 py-3">Complainant</th>
-              <th className="px-4 py-3">Crime Type</th>
-              <th className="px-4 py-3">Agency</th>
-              <th className="px-4 py-3">Investigator</th>
-              <th className="px-4 py-3">Status</th>
-              <th className="px-4 py-3">Priority</th>
-              <th className="px-4 py-3">Submitted</th>
+              <th className="px-6 py-4">Case ID</th>
+              <th className="px-6 py-4">Complainant</th>
+              <th className="px-6 py-4">Crime Type</th>
+              <th className="px-6 py-4">Agency</th>
+              <th className="px-6 py-4">Investigator</th>
+              <th className="px-6 py-4">Status</th>
+              <th className="px-6 py-4">Priority</th>
+              <th className="px-6 py-4">Submitted</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
             {displayedCases.map(c => (
-              <tr key={c.id} className="hover:bg-slate-50 cursor-pointer transition-colors" onClick={() => setSelectedCase(c)}>
-                <td className="px-4 py-3 w-10" onClick={e => e.stopPropagation()}>
-                  <input type="checkbox" className="rounded border-slate-300 text-blue-600 focus:ring-blue-500" 
+              <tr key={c.id} className="hover:bg-slate-50 cursor-pointer transition-colors" onClick={() => { setSelectedCase(c); setActiveCaseTab('Overview'); }}>
+                <td className="px-6 py-4 w-10" onClick={e => e.stopPropagation()}>
+                  <input type="checkbox" className="rounded border-slate-300 text-teal-600 focus:ring-teal-500 w-4 h-4" 
                     checked={selectedRows.has(c.id)} onChange={() => toggleRow(c.id)} 
                   />
                 </td>
-                <td className="px-4 py-3 font-medium text-blue-600">{c.id}</td>
-                <td className="px-4 py-3 text-slate-800">{c.complainant}</td>
-                <td className="px-4 py-3 text-slate-600">{c.crimeType}</td>
-                <td className="px-4 py-3 text-slate-600">{c.agency}</td>
-                <td className="px-4 py-3 text-slate-600">{c.investigator}</td>
-                <td className="px-4 py-3">
-                  <span className={`px-2.5 py-1 text-xs border rounded-full font-medium ${getStatusColor(c.status)}`}>
+                <td className="px-6 py-4 font-black text-teal-600">{c.id}</td>
+                <td className="px-6 py-4 text-slate-800 font-bold">{c.complainant}</td>
+                <td className="px-6 py-4 text-slate-600">{c.crimeType}</td>
+                <td className="px-6 py-4 text-slate-600">{c.agency}</td>
+                <td className="px-6 py-4 text-slate-600 font-medium">{c.investigator}</td>
+                <td className="px-6 py-4">
+                  <span className={`px-3 py-1 text-[10px] uppercase border rounded-full font-black tracking-widest ${getStatusColor(c.status)}`}>
                     {c.status}
                   </span>
                 </td>
-                <td className="px-4 py-3">
-                  <div className="flex items-center gap-1.5">
-                    <span className={`w-2 h-2 rounded-full ${c.priority === 'High' ? 'bg-red-500' : c.priority === 'Medium' ? 'bg-amber-500' : 'bg-emerald-500'}`} />
-                    <span className="text-slate-600">{c.priority}</span>
+                <td className="px-6 py-4">
+                  <div className="flex items-center gap-2">
+                    <span className={`w-2.5 h-2.5 rounded-full ${c.priority === 'High' ? 'bg-rose-500' : c.priority === 'Medium' ? 'bg-amber-500' : 'bg-emerald-500'}`} />
+                    <span className="text-slate-600 font-medium text-xs uppercase tracking-widest">{c.priority}</span>
                   </div>
                 </td>
-                <td className="px-4 py-3 text-slate-500">{c.submitted}</td>
+                <td className="px-6 py-4 text-slate-500 text-xs font-medium">{c.submitted}</td>
               </tr>
             ))}
           </tbody>
         </table>
         
         {/* Pagination Controls */}
-        <div className="px-4 py-3 border-t border-slate-200 flex items-center justify-between text-sm text-slate-500 bg-slate-50">
+        <div className="px-6 py-4 border-t border-slate-200 flex items-center justify-between text-xs font-bold uppercase tracking-widest text-slate-500 bg-slate-50">
           <div>Showing {(currentPage - 1) * itemsPerPage + 1} to {Math.min(currentPage * itemsPerPage, filteredCases.length)} of {filteredCases.length} entries</div>
-          <div className="flex gap-1">
+          <div className="flex gap-2">
             <button 
               disabled={currentPage === 1} 
               onClick={() => setCurrentPage(p => p - 1)}
-              className="p-1 rounded hover:bg-slate-200 disabled:opacity-50"
+              className="p-2 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 disabled:opacity-50 transition-all"
             ><ChevronLeft className="w-5 h-5"/></button>
             <button 
               disabled={currentPage * itemsPerPage >= filteredCases.length}
               onClick={() => setCurrentPage(p => p + 1)}
-              className="p-1 rounded hover:bg-slate-200 disabled:opacity-50"
+              className="p-2 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 disabled:opacity-50 transition-all"
             ><ChevronRight className="w-5 h-5"/></button>
           </div>
         </div>
@@ -426,98 +436,129 @@ const CaseManagementTab = () => {
       {/* Drawer */}
       {selectedCase && (
         <div className="fixed inset-0 z-50 flex justify-end" style={{ minHeight: '100%' }}>
-          <div className="absolute inset-0 bg-slate-900/20 backdrop-blur-sm" onClick={() => setSelectedCase(null)} />
-          <div className="relative w-full max-w-[480px] bg-white h-full shadow-2xl flex flex-col border-l border-slate-200 animate-in slide-in-from-right duration-300">
-            <div className="flex items-center justify-between p-4 border-b border-slate-200 bg-slate-50">
-              <div className="flex items-center gap-3">
-                <h2 className="text-lg font-bold text-slate-800">{selectedCase.id}</h2>
-                <span className={`px-2.5 py-0.5 text-[10px] uppercase tracking-wider border rounded-full font-bold ${getStatusColor(selectedCase.status)}`}>
+          <div className="absolute inset-0 bg-slate-900/30 backdrop-blur-sm" onClick={() => setSelectedCase(null)} />
+          <div className="relative w-full max-w-[600px] bg-white h-full shadow-2xl flex flex-col animate-in slide-in-from-right duration-300">
+            <div className="flex items-center justify-between p-6 border-b border-slate-200 bg-slate-50">
+              <div className="flex items-center gap-4">
+                <h2 className="text-xl font-black text-slate-800">{selectedCase.id}</h2>
+                <span className={`px-3 py-1 text-[10px] uppercase tracking-widest rounded-full font-black ${getStatusColor(selectedCase.status)}`}>
                   {selectedCase.status}
                 </span>
-                {selectedCase.priority === 'High' && <span className="bg-red-100 text-red-700 text-[10px] px-2 py-0.5 rounded-full font-bold">HIGH PRIORITY</span>}
+                {selectedCase.priority === 'High' && <span className="bg-rose-100 text-rose-700 text-[10px] px-3 py-1 rounded-full font-black uppercase tracking-widest">HIGH PRIORITY</span>}
               </div>
               <button onClick={() => setSelectedCase(null)} className="p-2 text-slate-400 hover:bg-slate-200 rounded-full transition-colors">
                 <X className="w-5 h-5" />
               </button>
             </div>
-            
-            <div className="flex-1 overflow-y-auto p-6 space-y-6">
-              <div>
-                <h4 className="text-sm font-bold text-slate-900 mb-2">Complainant Information</h4>
-                <div className="bg-slate-50 p-4 rounded-xl border border-slate-100 text-sm space-y-2">
-                  <p><span className="text-slate-500 w-24 inline-block">Name:</span> <span className="font-medium">{selectedCase.complainant}</span></p>
-                  <p><span className="text-slate-500 w-24 inline-block">Contact:</span> <span className="font-medium">+880 17** ****92</span></p>
-                  <p><span className="text-slate-500 w-24 inline-block">Submitted:</span> <span className="font-medium">{selectedCase.submitted}</span></p>
-                </div>
-              </div>
 
-              <div>
-                <h4 className="text-sm font-bold text-slate-900 mb-2">Case Description</h4>
-                <div className="text-sm text-slate-600 bg-slate-50 p-4 rounded-xl border border-slate-100 leading-relaxed">
-                  {selectedCase.description}
-                </div>
-              </div>
-
-              <div>
-                <h4 className="text-sm font-bold text-slate-900 mb-2">Evidence & Files</h4>
-                <div className="border border-slate-200 rounded-xl overflow-hidden text-sm">
-                  <div className="flex items-center justify-between p-3 border-b border-slate-100 bg-slate-50 hover:bg-slate-100 transition-colors cursor-pointer">
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 bg-blue-100 text-blue-600 rounded">
-                        <FileText className="w-4 h-4" />
-                      </div>
-                      <div>
-                        <p className="font-medium text-slate-800">Screenshot_2026.png</p>
-                        <p className="text-xs text-slate-500">2.4 MB • 2 days ago</p>
-                      </div>
-                    </div>
-                    <Download className="w-4 h-4 text-slate-400" />
-                  </div>
-                </div>
-              </div>
-
-              <div>
-                <h4 className="text-sm font-bold text-slate-900 mb-2">Case Timeline</h4>
-                <div className="relative border-l-2 border-slate-200 ml-3 space-y-4 pb-2">
-                  {['Submitted', 'Validated', 'AI Routed', 'Assigned'].map((step, i) => (
-                    <div key={i} className="relative pl-6">
-                      <div className="absolute w-3 h-3 bg-blue-500 rounded-full -left-[7.5px] top-1 ring-4 ring-white" />
-                      <p className="text-sm font-bold text-slate-800">{step}</p>
-                      <p className="text-xs text-slate-500">2026-04-{10 + i} 10:00 AM</p>
-                    </div>
-                  ))}
-                  <div className="relative pl-6">
-                    <div className="absolute w-3 h-3 bg-slate-200 border-2 border-slate-300 rounded-full -left-[7.5px] top-1 ring-4 ring-white" />
-                    <p className="text-sm font-medium text-slate-400">Under Investigation</p>
-                  </div>
-                </div>
-              </div>
-
-              <div>
-                <h4 className="text-sm font-bold text-slate-900 mb-2">Assignment</h4>
-                <select 
-                  onChange={(e) => toast.success(`Assigned to ${e.target.value}`)}
-                  className="w-full p-2.5 border border-slate-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-blue-500 outline-none"
+            <div className="flex px-6 border-b border-slate-100 bg-slate-50 overflow-x-auto scrollbar-hide">
+              {['Overview', 'Timeline', 'Routing', 'Evidence'].map(tab => (
+                <button
+                  key={tab}
+                  onClick={() => setActiveCaseTab(tab)}
+                  className={`px-4 py-4 text-xs font-black uppercase tracking-[0.2em] transition-colors border-b-2 whitespace-nowrap ${
+                    activeCaseTab === tab ? 'border-teal-600 text-teal-600' : 'border-transparent text-slate-400 hover:text-slate-600'
+                  }`}
                 >
-                  <option>Inspector Rahman (CID)</option>
-                  <option>Inspector Kabir (DMP)</option>
-                  <option>Reassign to different agency...</option>
-                </select>
-              </div>
+                  {tab}
+                </button>
+              ))}
+            </div>
+            
+            <div className="flex-1 overflow-y-auto p-6 space-y-8">
+              {activeCaseTab === 'Overview' && (
+                <div className="space-y-8">
+                  <div>
+                    <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Complainant Information</h4>
+                    <div className="bg-slate-50 p-5 rounded-2xl border border-slate-100 text-sm space-y-3">
+                      <p><span className="text-slate-400 w-24 inline-block font-bold">Name:</span> <span className="font-bold text-slate-800">{selectedCase.complainant}</span></p>
+                      <p><span className="text-slate-400 w-24 inline-block font-bold">Contact:</span> <span className="font-bold text-slate-800">+880 17** ****92</span></p>
+                      <p><span className="text-slate-400 w-24 inline-block font-bold">Submitted:</span> <span className="font-bold text-slate-800">{selectedCase.submitted}</span></p>
+                    </div>
+                  </div>
 
-              <div>
-                <h4 className="text-sm font-bold text-slate-900 mb-2">Admin Internal Notes</h4>
-                <textarea className="w-full p-3 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500" rows={3} placeholder="Add a note..."></textarea>
-                <div className="flex justify-end mt-2">
-                  <button onClick={() => toast.success('Note saved successfully.')} className="px-4 py-1.5 bg-slate-900 text-white text-sm rounded hover:bg-slate-800 transition-colors">Save Note</button>
+                  <div>
+                    <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Case Description</h4>
+                    <div className="text-sm font-medium text-slate-600 bg-slate-50 p-5 rounded-2xl border border-slate-100 leading-relaxed italic">
+                      "{selectedCase.description}"
+                    </div>
+                  </div>
+
+                  <div>
+                    <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Assignment</h4>
+                    <select 
+                      onChange={(e) => toast.success(`Assigned to ${e.target.value}`)}
+                      className="w-full p-4 border border-slate-200 rounded-2xl text-sm font-bold bg-slate-50 focus:ring-2 focus:ring-teal-500 outline-none"
+                    >
+                      <option>Inspector Rahman (CID)</option>
+                      <option>Inspector Kabir (DMP)</option>
+                      <option>Reassign to different agency...</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Admin Internal Notes</h4>
+                    <textarea className="w-full p-4 border border-slate-200 rounded-2xl text-sm outline-none focus:ring-2 focus:ring-teal-500 bg-slate-50 font-medium" rows={3} placeholder="Add a secure internal note..."></textarea>
+                    <div className="flex justify-end mt-3">
+                      <button onClick={() => toast.success('Note saved successfully.')} className="px-6 py-2.5 bg-slate-900 text-white text-xs font-black uppercase tracking-widest rounded-xl hover:bg-slate-800 transition-colors">Save Note</button>
+                    </div>
+                  </div>
                 </div>
-              </div>
+              )}
+
+              {activeCaseTab === 'Timeline' && (
+                <div>
+                  <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-6">Case Timeline</h4>
+                  <div className="relative border-l-2 border-slate-200 ml-4 space-y-6 pb-4">
+                    {['Submitted', 'Validated', 'AI Routed', 'Assigned'].map((step, i) => (
+                      <div key={i} className="relative pl-8">
+                        <div className="absolute w-4 h-4 bg-teal-500 rounded-full -left-[9px] top-0.5 ring-4 ring-white" />
+                        <p className="text-sm font-black text-slate-800">{step}</p>
+                        <p className="text-xs font-medium text-slate-400 mt-1">2026-04-{10 + i} 10:00 AM</p>
+                      </div>
+                    ))}
+                    <div className="relative pl-8">
+                      <div className="absolute w-4 h-4 bg-slate-200 border-2 border-slate-300 rounded-full -left-[9px] top-0.5 ring-4 ring-white" />
+                      <p className="text-sm font-bold text-slate-400">Under Investigation</p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {activeCaseTab === 'Routing' && (
+                <div className="space-y-6">
+                  <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">AI Routing Diagnostic</h4>
+                  <div className="bg-slate-50 rounded-[2rem] border border-slate-100 p-6 relative overflow-hidden">
+                    <CaseRoutingSystem role="admin" caseId={selectedCase.id} />
+                  </div>
+                </div>
+              )}
+
+              {activeCaseTab === 'Evidence' && (
+                <div>
+                  <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Evidence & Files</h4>
+                  <div className="border border-slate-200 rounded-2xl overflow-hidden text-sm">
+                    <div className="flex items-center justify-between p-4 border-b border-slate-100 bg-slate-50 hover:bg-slate-100 transition-colors cursor-pointer">
+                      <div className="flex items-center gap-4">
+                        <div className="p-3 bg-teal-100 text-teal-600 rounded-xl">
+                          <FileText className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <p className="font-bold text-slate-800">Screenshot_2026.png</p>
+                          <p className="text-xs font-medium text-slate-500 mt-0.5">2.4 MB • 2 days ago</p>
+                        </div>
+                      </div>
+                      <Download className="w-5 h-5 text-slate-400 hover:text-teal-600 transition-colors" />
+                    </div>
+                  </div>
+                </div>
+              )}
 
             </div>
-            <div className="p-4 border-t border-slate-200 bg-slate-50 flex gap-3">
+            <div className="p-6 border-t border-slate-100 bg-white flex gap-4">
               <button 
                 onClick={() => toast.error(`Case ${selectedCase.id} escalated!`)}
-                className="flex-1 py-2.5 bg-red-100 text-red-700 font-bold rounded-lg border border-red-200 hover:bg-red-200 transition-colors text-sm"
+                className="flex-1 py-4 bg-rose-50 text-rose-700 font-black uppercase tracking-widest rounded-2xl border-2 border-rose-100 hover:bg-rose-100 transition-colors text-[10px]"
               >
                 Escalate Case
               </button>
@@ -526,7 +567,7 @@ const CaseManagementTab = () => {
                   toast.success(`Case ${selectedCase.id} closed`);
                   setSelectedCase(null);
                 }}
-                className="flex-1 py-2.5 bg-slate-900 text-white font-bold rounded-lg hover:bg-slate-800 transition-colors text-sm"
+                className="flex-1 py-4 bg-slate-900 text-white font-black uppercase tracking-widest rounded-2xl hover:bg-slate-800 shadow-xl shadow-slate-200 transition-all text-[10px]"
               >
                 Close Case
               </button>
