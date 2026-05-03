@@ -3,7 +3,7 @@ import {
   Bell, Search, Briefcase, LayoutDashboard, Shield, Clock, Users, Activity, 
   LogOut, ChevronRight, ShieldAlert, FileText, MessageSquare, CheckCircle2, 
   AlertCircle, Download, Share2, TrendingUp, Award, Eye, Plus, Send, 
-  MoreVertical, Check, Filter, Zap, Info, FileSearch, ExternalLink, Lock, Unlock, Hash, ShieldCheck
+  MoreVertical, Check, Filter, Zap, Info, FileSearch, ExternalLink, Lock, Unlock, Hash, ShieldCheck, Quote, ChevronDown, User
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
@@ -192,10 +192,10 @@ const InvestigatorDashboard = () => {
 
 const MyCasesView = ({ cases, setCases, onOpenCase, showToast }: any) => {
   const columns = [
-    { id: 'new', label: 'New / Unread', color: 'bg-blue-600' },
-    { id: 'investigating', label: 'Under Investigation', color: 'bg-amber-600' },
-    { id: 'pending', label: 'Pending Evidence', color: 'bg-orange-600' },
-    { id: 'escalated', label: 'Escalated', color: 'bg-red-600' },
+    { id: 'new', label: 'New Queued', color: 'bg-blue-600' },
+    { id: 'investigating', label: 'Processing', color: 'bg-teal-600' },
+    { id: 'pending', label: 'Awaiting Info', color: 'bg-orange-600' },
+    { id: 'escalated', label: 'Priority Escalation', color: 'bg-red-600' },
   ];
 
   const handleDragStart = (e: any, caseId: string) => e.dataTransfer.setData('caseId', caseId);
@@ -204,71 +204,90 @@ const MyCasesView = ({ cases, setCases, onOpenCase, showToast }: any) => {
     e.preventDefault();
     const caseId = e.dataTransfer.getData('caseId');
     setCases((prev: any) => prev.map((c: any) => c.id === caseId ? { ...c, status } : c));
-    showToast(`Status updated: ${caseId} to ${status.toUpperCase()}`);
+    showToast(`Status change recorded: ${caseId}`);
   };
 
   return (
-    <div className="space-y-8 h-full flex flex-col">
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+    <div className="space-y-12 h-full flex flex-col pb-20">
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
         {[
-          { icon: Briefcase, label: 'Active', value: 8, color: 'text-teal-600', bg: 'bg-teal-50' },
-          { icon: ShieldAlert, label: 'High Priority', value: 3, color: 'text-red-500', bg: 'bg-red-50' },
-          { icon: Clock, label: 'Evidence Needed', value: 5, color: 'text-orange-500', bg: 'bg-orange-50' },
-          { icon: CheckCircle2, label: 'Closed Month', value: 4, color: 'text-emerald-500', bg: 'bg-emerald-50' },
+          { icon: Briefcase, label: 'Active Dossiers', value: 8, color: 'text-teal-600', bg: 'bg-teal-50' },
+          { icon: ShieldAlert, label: 'Critical Priority', value: 3, color: 'text-rose-500', bg: 'bg-rose-50' },
+          { icon: Clock, label: 'Pending Updates', value: 5, color: 'text-orange-500', bg: 'bg-orange-50' },
+          { icon: CheckCircle2, label: 'Resolved (MTD)', value: 12, color: 'text-emerald-500', bg: 'bg-emerald-50' },
         ].map((stat, i) => (
-          <div key={i} className="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm flex items-center justify-between group hover:shadow-xl transition-all">
-             <div>
-                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">{stat.label}</p>
-                <h4 className={`text-4xl font-black tracking-tighter ${stat.color}`}>{stat.value}</h4>
+          <div key={i} className="bg-white p-8 rounded-[2.5rem] border border-slate-100 shadow-sm flex items-center justify-between group hover:shadow-2xl hover:-translate-y-1 transition-all duration-300">
+             <div className="space-y-1">
+                <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">{stat.label}</p>
+                <h4 className={`text-5xl font-black tracking-tighter ${stat.color}`}>{stat.value}</h4>
              </div>
-             <div className={`w-12 h-12 rounded-2xl ${stat.bg} ${stat.color} flex items-center justify-center group-hover:scale-110 transition-transform`}>
-                <stat.icon className="w-5 h-5" />
+             <div className={`w-14 h-14 rounded-3xl ${stat.bg} ${stat.color} flex items-center justify-center group-hover:rotate-6 transition-transform shadow-inner`}>
+                <stat.icon className="w-6 h-6" />
              </div>
           </div>
         ))}
       </div>
 
-      <div className="flex gap-6 overflow-x-auto pb-6 scrollbar-hide flex-1">
+      <div className="flex gap-8 overflow-x-auto pb-8 scrollbar-hide flex-1">
         {columns.map(col => (
           <div 
             key={col.id} 
-            className="w-[320px] flex-shrink-0 flex flex-col gap-4"
+            className="w-[340px] flex-shrink-0 flex flex-col gap-6"
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => handleDrop(e, col.id)}
           >
-            <div className="flex items-center justify-between px-3 h-10 bg-white/50 rounded-2xl border border-slate-200">
-               <div className="flex items-center gap-2">
-                  <div className={`w-2 h-2 rounded-full ${col.color}`} />
-                  <span className="text-[10px] font-black text-slate-800 uppercase tracking-widest">{col.label}</span>
+            <div className="flex items-center justify-between px-6 py-4 bg-white rounded-3xl border border-slate-200 shadow-sm">
+               <div className="flex items-center gap-3">
+                  <div className={`w-2 h-2 rounded-full ${col.color} animate-pulse`} />
+                  <span className="text-[10px] font-black text-slate-800 uppercase tracking-[0.2em]">{col.label}</span>
                </div>
-               <span className="text-[10px] font-black text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">{cases.filter((c:any) => c.status === col.id).length}</span>
+               <span className="text-[10px] font-black text-slate-400 bg-slate-50 px-2.5 py-1 rounded-xl border border-slate-100">{cases.filter((c:any) => c.status === col.id).length}</span>
             </div>
 
-            <div className="flex-1 space-y-4 min-h-[400px]">
+            <div className="flex-1 space-y-6 min-h-[400px]">
               {cases.filter((c:any) => c.status === col.id).map((item:any) => (
                 <div 
                   key={item.id}
                   draggable
                   onDragStart={(e) => handleDragStart(e, item.id)}
-                  className="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm hover:shadow-xl hover:border-teal-300 cursor-grab active:cursor-grabbing transition-all group"
+                  className="bg-white p-8 rounded-[2.5rem] border border-slate-100 shadow-sm hover:shadow-2xl hover:border-teal-400 cursor-grab active:cursor-grabbing transition-all group relative overflow-hidden"
                 >
-                  <div className="flex items-center justify-between mb-4">
-                    <span className="text-[10px] font-black text-slate-400 tracking-widest uppercase">{item.id}</span>
-                    <div className={`w-1.5 h-1.5 rounded-full ${item.priority === 'High' ? 'bg-red-500' : 'bg-emerald-500'}`} />
+                  <div className="absolute top-0 right-0 p-6 opacity-5 group-hover:scale-110 transition-transform">
+                     <FileText className="w-16 h-16 text-slate-900" />
                   </div>
-                  <h5 className="text-sm font-black text-slate-800 leading-tight mb-2 group-hover:text-teal-700 transition-colors uppercase tracking-tight">{item.type}</h5>
-                  <div className="space-y-1 mb-6">
-                    <p className="text-[11px] font-bold text-slate-600 truncate italic">by {item.complainant}</p>
-                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{item.days} days open</p>
+                  <div className="flex items-center justify-between mb-6 relative z-10">
+                    <span className="text-[10px] font-black text-slate-400 tracking-widest uppercase italic">{item.id}</span>
+                    <div className={`px-2.5 py-1 rounded-full text-[9px] font-black uppercase ${item.priority === 'High' ? 'bg-rose-50 text-rose-600' : 'bg-emerald-50 text-emerald-600'}`}>
+                      {item.priority}
+                    </div>
                   </div>
-                  <button 
-                    onClick={() => onOpenCase(item.id)}
-                    className="w-full h-10 border-2 border-slate-50 rounded-xl bg-slate-50 text-[10px] font-black text-slate-600 uppercase tracking-widest hover:border-teal-200 hover:bg-teal-50 hover:text-teal-700 active:scale-95 transition-all flex items-center justify-center gap-2"
-                  >
-                    Details <ChevronRight className="w-3 h-3" />
-                  </button>
+                  <h5 className="text-lg font-black text-slate-900 leading-tight mb-3 group-hover:text-teal-700 transition-colors uppercase tracking-tight relative z-10">
+                    {item.type}
+                  </h5>
+                  <div className="space-y-4 relative z-10">
+                    <div className="flex items-center gap-3">
+                       <div className="w-6 h-6 rounded-lg bg-slate-100 flex items-center justify-center text-slate-400">
+                          <Users className="w-3.5 h-3.5" />
+                       </div>
+                       <p className="text-sm font-bold text-slate-600 truncate italic">by {item.complainant}</p>
+                    </div>
+                    <div className="flex items-center justify-between pt-4 border-t border-slate-50">
+                       <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.15em]">{item.days} days active</p>
+                       <button 
+                        onClick={() => onOpenCase(item.id)}
+                        className="w-10 h-10 bg-teal-50 text-teal-600 rounded-xl hover:bg-teal-600 hover:text-white transition-all flex items-center justify-center shadow-lg shadow-teal-100/20"
+                      >
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
                 </div>
               ))}
+              {cases.filter((c:any) => c.status === col.id).length === 0 && (
+                <div className="h-32 border-2 border-dashed border-slate-200 rounded-[2.5rem] flex items-center justify-center text-[10px] font-black text-slate-300 uppercase tracking-widest italic">
+                  Drop cases here
+                </div>
+              )}
             </div>
           </div>
         ))}
@@ -282,104 +301,119 @@ const CaseWorkbenchView = ({ cases, selectedId, setSelectedId, showToast }: any)
   const activeCase = cases.find((c: any) => c.id === (selectedId || cases[0]?.id)) || cases[0];
 
   return (
-    <div className="flex gap-8 h-full overflow-hidden">
-      <div className="w-[32%] bg-white rounded-[2.5rem] shadow-sm border border-slate-100 flex flex-col overflow-hidden flex-shrink-0">
-        <div className="p-6 border-b border-slate-50 flex items-center justify-between bg-slate-50/50">
-           <h3 className="text-xs font-black text-slate-800 uppercase tracking-widest italic">Workbench List</h3>
+    <div className="flex gap-10 h-full overflow-hidden pb-12">
+      <div className="w-[340px] bg-white rounded-[3rem] shadow-sm border border-slate-100 flex flex-col overflow-hidden flex-shrink-0">
+        <div className="p-8 border-b border-slate-50 flex items-center justify-between bg-slate-50/50">
+           <h3 className="text-[10px] font-black text-slate-800 uppercase tracking-[0.2em] italic">Work Queue</h3>
+           <span className="text-[10px] font-black text-slate-400 bg-white px-2.5 py-1 rounded-xl border border-slate-100 shadow-sm">{cases.length} Total</span>
         </div>
-        <div className="flex-1 overflow-y-auto p-3 space-y-2 scrollbar-hide">
+        <div className="flex-1 overflow-y-auto p-4 space-y-3 scrollbar-hide">
            {cases.map((c: any) => (
               <button 
                 key={c.id} 
                 onClick={() => setSelectedId(c.id)}
-                className={`w-full p-5 rounded-[2rem] text-left transition-all group ${
+                className={`w-full p-6 rounded-[2.5rem] text-left transition-all group relative overflow-hidden ${
                   activeCase.id === c.id 
-                  ? 'bg-teal-600 text-white shadow-xl shadow-teal-100' 
-                  : 'hover:bg-slate-50 text-slate-600'
+                  ? 'bg-teal-600 text-white shadow-2xl shadow-teal-100' 
+                  : 'hover:bg-teal-50 text-slate-600'
                 }`}
               >
-                <div className="flex items-center justify-between mb-1 uppercase tracking-widest">
-                   <span className={`text-[10px] font-black ${activeCase.id === c.id ? 'text-teal-200' : 'text-slate-400'}`}>{c.id}</span>
-                   <div className={`w-1.5 h-1.5 rounded-full ${c.priority === 'High' ? 'bg-red-400' : 'bg-emerald-400'}`} />
+                <div className="flex items-center justify-between mb-2 uppercase tracking-widest">
+                   <span className={`text-[9px] font-black ${activeCase.id === c.id ? 'text-teal-200' : 'text-slate-400'}`}>{c.id}</span>
+                   <div className={`w-2 h-2 rounded-full ${c.priority === 'High' ? 'bg-rose-400' : 'bg-emerald-400'}`} />
                 </div>
-                <h6 className="text-[13px] font-black tracking-tight mb-2 leading-tight uppercase font-mono">{c.type}</h6>
-                <div className="flex items-center justify-between mt-4 uppercase">
-                   <span className={`text-[10px] font-bold ${activeCase.id === c.id ? 'text-teal-200' : 'text-slate-400'}`}>{c.complainant}</span>
-                   <div className={`px-2 py-0.5 rounded-lg text-[9px] font-black ${activeCase.id === c.id ? 'bg-white/10' : 'bg-slate-100'}`}>{c.days}D</div>
+                <h6 className={`text-[15px] font-black tracking-tight mb-4 leading-tight uppercase ${activeCase.id === c.id ? 'text-white' : 'text-slate-800'}`}>{c.type}</h6>
+                <div className="flex items-center justify-between uppercase border-t border-white/10 pt-4">
+                   <span className={`text-[10px] font-black flex items-center gap-1.5 ${activeCase.id === c.id ? 'text-teal-200' : 'text-slate-400'}`}>
+                     <User className="w-3 h-3" />
+                     {c.complainant.split(' ')[0]}
+                   </span>
+                   <div className={`px-2.5 py-1 rounded-xl text-[9px] font-black border ${activeCase.id === c.id ? 'bg-white/10 border-white/20' : 'bg-white border-slate-100 shadow-sm'}`}>{c.days} Days</div>
                 </div>
               </button>
            ))}
         </div>
       </div>
 
-      <div className="flex-1 bg-white rounded-[2.5rem] shadow-sm border border-slate-100 flex flex-col overflow-hidden relative">
-        <div className="p-8 border-b border-slate-100 flex items-center justify-between">
-           <div className="flex items-center gap-6">
-              <div className="w-16 h-16 bg-teal-50 rounded-3xl flex items-center justify-center text-teal-600 shadow-inner">
-                 <Shield className="w-8 h-8" />
+      <div className="flex-1 bg-white rounded-[3rem] shadow-sm border border-slate-100 flex flex-col overflow-hidden relative">
+        <div className="p-10 border-b border-slate-50 flex flex-col md:flex-row md:items-center justify-between gap-8">
+           <div className="flex items-center gap-8">
+              <div className="w-20 h-20 bg-teal-50 rounded-[2rem] flex items-center justify-center text-teal-600 shadow-inner group-hover:scale-110 transition-transform">
+                 <Shield className="w-10 h-10" />
               </div>
-              <div>
-                 <div className="flex items-center gap-3 mb-1 uppercase tracking-tighter">
-                    <h3 className="text-2xl font-black text-slate-800">{activeCase.id}</h3>
-                    <span className="px-3 py-1 bg-red-50 text-red-600 text-[10px] font-black rounded-full ring-4 ring-red-50/50">High</span>
+              <div className="space-y-1">
+                 <div className="flex items-center gap-4 uppercase tracking-tighter">
+                    <h3 className="text-4xl font-black text-slate-900 leading-none">{activeCase.id}</h3>
+                    <span className={`px-4 py-1.5 text-[10px] font-black rounded-full ring-8 ${
+                      activeCase.priority === 'High' ? 'bg-rose-50 text-rose-600 ring-rose-50/50' : 'bg-emerald-50 text-emerald-600 ring-emerald-50/50'
+                    }`}>{activeCase.priority} PRIORITY</span>
                  </div>
-                 <p className="text-sm text-slate-400 font-bold italic">{activeCase.type}</p>
+                 <p className="text-base text-slate-400 font-bold italic tracking-wide">{activeCase.type}</p>
               </div>
            </div>
-           <div className="flex items-center gap-3">
-              <select className="text-xs font-black text-teal-600 bg-teal-50 border border-teal-100 rounded-lg p-1.5 cursor-pointer outline-none">
-                 <option>Investigating</option>
-                 <option>Pending Evidence</option>
-                 <option>Ready for Review</option>
-                 <option>Escalated</option>
-              </select>
-              <button className="p-3 bg-slate-900 text-white rounded-2xl hover:bg-black transition-all">
+           <div className="flex items-center gap-4">
+              <div className="relative">
+                <select className="appearance-none text-[10px] font-black text-teal-700 bg-teal-50 border border-teal-100 rounded-2xl pl-6 pr-10 h-12 cursor-pointer outline-none uppercase tracking-widest shadow-sm hover:bg-teal-100 transition-all">
+                  <option>Processing Case</option>
+                  <option>Evidence Pending</option>
+                  <option>Internal Review</option>
+                  <option>Escalated Auth</option>
+                </select>
+                <ChevronDown className="w-4 h-4 absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-teal-500" />
+              </div>
+              <button className="w-12 h-12 bg-slate-900 text-white rounded-2xl hover:bg-black transition-all flex items-center justify-center shadow-xl shadow-slate-200">
                  <Share2 className="w-5 h-5" />
               </button>
         </div>
         </div>
 
-        <div className="flex px-10 border-b border-slate-100 bg-white">
-           {['Overview', 'Evidence', 'Log', 'Timeline', 'Report'].map(btn => (
+        <div className="flex px-10 border-b border-slate-50 bg-white/50">
+           {['Overview', 'Evidence', 'Log', 'Reporting'].map(btn => (
               <button 
                 key={btn}
                 onClick={() => setActiveWorkTab(btn)}
-                className={`relative px-8 py-5 text-xs font-black uppercase tracking-[0.2em] transition-all ${
+                className={`relative px-10 py-6 text-xs font-black uppercase tracking-[0.2em] transition-all group ${
                   activeWorkTab === btn ? 'text-teal-600' : 'text-slate-400 hover:text-slate-600'
                 }`}
               >
                 {btn}
-                {activeWorkTab === btn && <motion.div layoutId="work-tab" className="absolute bottom-0 left-8 right-8 h-1.5 bg-teal-600 rounded-t-full shadow-lg shadow-teal-100" />}
+                {activeWorkTab === btn && <motion.div layoutId="work-tab" className="absolute bottom-0 left-10 right-10 h-2 bg-teal-600 rounded-t-3xl shadow-lg shadow-teal-100" />}
               </button>
            ))}
         </div>
 
-        <div className="flex-1 overflow-y-auto p-10 scrollbar-hide">
+        <div className="flex-1 overflow-y-auto p-12 scrollbar-hide">
            <AnimatePresence mode="wait">
               {activeWorkTab === 'Overview' && (
-                <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="space-y-10">
-                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
-                      <div className="space-y-6">
-                         <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
-                            <Info className="w-4 h-4 text-teal-500" /> Case Summary
+                <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.98 }} className="space-y-12">
+                   <div className="grid grid-cols-1 xl:grid-cols-2 gap-12">
+                      <div className="space-y-8">
+                         <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] flex items-center gap-3">
+                            <Info className="w-4 h-4 text-teal-500" /> Case Narrative
                          </h4>
-                         <div className="p-8 bg-slate-50 border border-slate-100 rounded-[2.5rem] shadow-inner text-base leading-relaxed text-slate-600 font-medium italic">
-                            {activeCase.description}
+                         <div className="p-10 bg-slate-50/50 border border-slate-100 rounded-[3rem] shadow-inner text-lg leading-relaxed text-slate-800 font-medium italic relative overflow-hidden">
+                            <div className="absolute top-0 right-0 p-8 opacity-5">
+                              <Quote className="w-24 h-24" />
+                            </div>
+                            <span className="relative z-10">"{activeCase.description}"</span>
                          </div>
                       </div>
-                      <div className="space-y-6">
-                         <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
-                            <Zap className="w-4 h-4 text-orange-500" /> AI Insights
+                      <div className="space-y-8">
+                         <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] flex items-center gap-3">
+                            <Zap className="w-4 h-4 text-orange-500" /> Forensics Insight
                          </h4>
-                         <div className="space-y-3">
+                         <div className="grid grid-cols-1 gap-4">
                            {[
-                             { label: 'Classification', value: 'RULE_PROX_V2' },
-                             { label: 'Confidence', value: '94.2%', progress: 94 },
-                             { label: 'Agency', value: 'CID Cyber Police' },
+                             { label: 'Detection Pattern', value: 'VEC_HEURISTIC_22', desc: 'Behavioral match with confirmed fraud campaigns' },
+                             { label: 'Origin Heuristics', value: 'REGIONAL_DHAKA', desc: 'Network topology suggests source within city limits' },
+                             { label: 'Verification Level', value: 'FULL_AUTH_L3', desc: 'Secure chain of custody verified by AI node' },
                            ].map((item, i) => (
-                             <div key={i} className="bg-white p-5 rounded-2xl border border-slate-100 flex items-center justify-between shadow-sm">
-                                <span className="text-[11px] font-bold text-slate-400 uppercase">{item.label}</span>
-                                <span className="text-xs font-black text-slate-800">{item.value}</span>
+                             <div key={i} className="bg-white p-6 rounded-[2rem] border border-slate-100 flex flex-col gap-2 shadow-sm hover:shadow-lg transition-all border-l-4 border-l-teal-500 group">
+                                <div className="flex items-center justify-between">
+                                  <span className="text-[10px] font-black text-slate-400 uppercase italic tracking-widest">{item.label}</span>
+                                  <span className="text-xs font-black text-teal-700 uppercase">{item.value}</span>
+                                </div>
+                                <p className="text-[11px] font-bold text-slate-500 italic opacity-80 group-hover:opacity-100 transition-opacity leading-snug">{item.desc}</p>
                              </div>
                            ))}
                          </div>

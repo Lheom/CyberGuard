@@ -279,81 +279,81 @@ const navItems = [
 
 const HomePage: React.FC<{ t: any; setActivePage: (page: string) => void }> = ({ t, setActivePage }) => {
   return (
-    <div className="space-y-12 max-w-screen-md mx-auto">
+    <div className="space-y-16 max-w-screen-md mx-auto py-8">
       {/* Hero */}
-      <section className="text-center py-12 space-y-6">
-        <motion.h1 
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="text-4xl md:text-5xl font-black text-slate-900 tracking-tight leading-tight"
+      <div className="text-center space-y-6">
+        <motion.div 
+          initial={{ opacity: 0, scale: 0.9 }}
+          animate={{ opacity: 1, scale: 1 }}
+          className="inline-flex items-center gap-2 px-4 py-2 bg-teal-50 text-teal-700 rounded-full text-[10px] font-black uppercase tracking-[0.2em]"
         >
+          <ShieldCheck className="w-4 h-4" />
+          {t.heroSubtitle.length > 50 ? 'OFFICIAL CYBERCRIME RESPONSE' : t.heroSubtitle}
+        </motion.div>
+        <h2 className="text-5xl md:text-6xl font-black text-slate-900 tracking-tight leading-tight">
           {t.heroTitle}
-        </motion.h1>
-        <p className="text-lg text-slate-500 max-w-lg mx-auto leading-relaxed">
+        </h2>
+        <p className="text-xl text-slate-500 font-medium max-w-xl mx-auto leading-relaxed">
           {t.heroSubtitle}
         </p>
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-4">
-          <button 
-            onClick={() => setActivePage('Report')}
-            className="w-full sm:w-auto px-10 h-14 bg-purple-600 text-white font-bold rounded-xl shadow-xl shadow-purple-200 hover:bg-purple-700 active:scale-95 transition-all"
-          >
-            {t.btnReport}
-          </button>
-          <button 
-            onClick={() => setActivePage('Track')}
-            className="w-full sm:w-auto px-10 h-14 border-2 border-slate-200 text-slate-600 font-bold rounded-xl hover:bg-slate-50 active:scale-95 transition-all"
-          >
-            {t.btnTrack}
-          </button>
-        </div>
-      </section>
+      </div>
 
-      {/* Feature Steps */}
-      <section className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {[
-          { icon: <MessageSquare className="w-6 h-6" />, title: t.step1 },
-          { icon: <ShieldCheck className="w-6 h-6" />, title: t.step2 },
-          { icon: <Clock className="w-6 h-6" />, title: t.step3 },
-        ].map((f, i) => (
-          <div key={i} className="bg-slate-50 p-6 rounded-3xl border border-slate-100 flex flex-col items-center text-center gap-4">
-            <div className="w-12 h-12 bg-white rounded-2xl flex items-center justify-center text-purple-600 shadow-sm border border-slate-100">
-              {f.icon}
-            </div>
-            <p className="text-sm font-bold text-slate-800 leading-snug">{f.title}</p>
+      {/* Primary Actions */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-8 pt-4">
+        <button 
+          onClick={() => setActivePage('Report')}
+          className="group relative bg-teal-600 p-10 rounded-[3rem] text-left transition-all hover:scale-[1.02] active:scale-[0.98] shadow-2xl shadow-teal-100 overflow-hidden"
+        >
+          <div className="absolute top-0 right-0 p-8 opacity-10 group-hover:scale-125 transition-transform duration-500">
+            <PlusCircle className="w-32 h-32 text-white" />
           </div>
-        ))}
-      </section>
+          <div className="relative z-10 space-y-4">
+            <div className="w-14 h-14 bg-white/20 backdrop-blur-md rounded-2xl flex items-center justify-center text-white">
+              <PlusCircle className="w-8 h-8" />
+            </div>
+            <h3 className="text-2xl font-black text-white uppercase tracking-tighter">{t.btnReport}</h3>
+            <p className="text-teal-50 font-medium leading-relaxed opacity-80">
+              Submit a new cybercrime complaint with evidence files for immediate AI routing.
+            </p>
+          </div>
+        </button>
 
-      {/* Active Cases Summary */}
-      <section className="space-y-4">
-        <h3 className="text-sm font-black text-slate-400 uppercase tracking-widest">{t.activeCases}</h3>
-        <div className="space-y-4">
-          <div className="bg-white p-5 rounded-3xl border border-slate-100 shadow-sm flex items-center justify-between group cursor-pointer hover:border-purple-200 transition-all">
-            <div className="flex items-center gap-4">
-              <div className="w-10 h-10 bg-amber-50 rounded-2xl flex items-center justify-center text-amber-600 border border-amber-100">
-                <AlertTriangle className="w-5 h-5" />
-              </div>
-              <div>
-                <p className="text-xs font-black text-slate-400">DF-2026-0891</p>
-                <p className="text-sm font-bold text-slate-900">Financial Fraud</p>
-              </div>
+        <button 
+          onClick={() => setActivePage('Track')}
+          className="group relative bg-white p-10 rounded-[3rem] text-left transition-all hover:scale-[1.02] active:scale-[0.98] border border-slate-100 shadow-xl overflow-hidden"
+        >
+          <div className="absolute top-0 right-0 p-8 opacity-5 group-hover:scale-125 transition-transform duration-500">
+            <Search className="w-32 h-32 text-slate-900" />
+          </div>
+          <div className="relative z-10 space-y-4">
+            <div className="w-14 h-14 bg-slate-50 rounded-2xl flex items-center justify-center text-teal-600">
+              <Search className="w-8 h-8" />
             </div>
-            <div className="text-right">
-              <span className="px-3 py-1 bg-orange-100 text-orange-600 text-[10px] font-black rounded-full uppercase tracking-tighter">Action Required</span>
-              <p className="text-[10px] text-slate-400 mt-1">2 days ago</p>
-            </div>
+            <h3 className="text-2xl font-black text-slate-900 uppercase tracking-tighter">{t.btnTrack}</h3>
+            <p className="text-slate-500 font-medium leading-relaxed">
+              Real-time updates on your existing complaints and forensic verification status.
+            </p>
+          </div>
+        </button>
+      </div>
+
+      {/* System Status Banner */}
+      <div className="bg-slate-900 p-8 rounded-[2.5rem] flex flex-col md:flex-row items-center justify-between gap-6 overflow-hidden relative">
+        <div className="absolute top-0 left-0 w-full h-full opacity-10 pointer-events-none">
+          <div className="absolute -top-24 -left-24 w-64 h-64 bg-teal-500 rounded-full blur-[100px]" />
+        </div>
+        <div className="flex items-center gap-6 relative z-10">
+          <div className="w-12 h-12 bg-teal-500/20 rounded-2xl flex items-center justify-center text-teal-400">
+            <Activity className="w-6 h-6" />
+          </div>
+          <div className="uppercase">
+            <h4 className="text-white font-black tracking-widest text-sm">System Status: Active</h4>
+            <p className="text-teal-500/60 font-black text-[10px]">Average Routing Time: 4.2 Minutes</p>
           </div>
         </div>
-      </section>
-
-      {/* Helpline */}
-      <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100 text-center">
-        <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mb-2">{t.helpline}</p>
-        <div className="flex flex-wrap justify-center gap-x-6 gap-y-2 text-xs font-bold text-slate-600">
-          <span>PCSWC: 01730-336622</span>
-          <span>DMP CCD: 01769-691522</span>
-          <span>CID: 02-9330064</span>
-          <span>BTRC: 100</span>
+        <div className="flex items-center gap-2 px-6 py-3 bg-white/5 border border-white/10 rounded-2xl text-[10px] font-black text-teal-400 uppercase tracking-widest relative z-10">
+          <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+          Verification Engine Online
         </div>
       </div>
     </div>
@@ -547,55 +547,88 @@ const MyCasesPage: React.FC<{ t: any }> = ({ t }) => {
 
   if (selectedCase) {
     return (
-      <div className="max-w-screen-md mx-auto space-y-8 animate-in slide-in-from-bottom duration-300">
-        <button onClick={() => setSelectedCase(null)} className="text-sm font-bold text-purple-600 flex items-center gap-1">
-          <ChevronRight className="w-4 h-4 rotate-180" /> Back to My Cases
+      <div className="max-w-screen-md mx-auto space-y-12 animate-in slide-in-from-bottom duration-500 pb-20">
+        <button onClick={() => setSelectedCase(null)} className="group flex items-center gap-2 text-xs font-black text-teal-600 uppercase tracking-widest bg-teal-50 px-6 py-3 rounded-2xl hover:bg-teal-100 transition-all">
+          <ChevronRight className="w-4 h-4 rotate-180 transition-transform group-hover:-translate-x-1" /> Back to My Cases
         </button>
         
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <h2 className="text-2xl font-black text-slate-900">{selectedCase.id}</h2>
-            <span className={`px-3 py-1 bg-${selectedCase.color}-100 text-${selectedCase.color}-600 text-[10px] font-black rounded-full uppercase tracking-tighter`}>{selectedCase.status}</span>
-          </div>
-          <p className="text-sm font-bold text-slate-500">{selectedCase.type}</p>
-        </div>
-
-        {/* Timeline */}
-        <div className="space-y-6">
-          <h3 className="text-xs font-black text-slate-400 uppercase tracking-widest">Case Lifecycle</h3>
-          <div className="relative border-l-2 border-slate-100 ml-4 space-y-8">
-            {[
-              { label: 'Complaint Received', done: true, time: '26 Apr 10:00 AM' },
-              { label: 'Under Review', done: true, time: '26 Apr 14:00 PM' },
-              { label: 'Routed to Agency', done: true, time: '27 Apr 09:42 AM', desc: 'Routed to CID Cyber Police Centre.' },
-              { label: 'Investigation Opened', done: selectedCase.stage >= 4, time: selectedCase.stage >= 4 ? 'Today' : 'Pending' },
-              { label: 'Evidence Review', done: selectedCase.stage >= 5, time: 'Pending' }
-            ].map((s, i) => (
-              <div key={i} className="relative pl-8">
-                <div className={`absolute w-4 h-4 rounded-full -left-[9px] top-1 ${s.done ? 'bg-purple-600 ring-4 ring-purple-100' : 'bg-slate-100 ring-4 ring-white'}`} />
-                <p className={`text-sm font-bold ${s.done ? 'text-slate-900' : 'text-slate-400'}`}>{s.label}</p>
-                {s.time && <p className="text-[10px] text-slate-400">{s.time}</p>}
-                {s.desc && <p className="text-[11px] text-slate-500 mt-1">{s.desc}</p>}
+        <div className="bg-white p-10 rounded-[3rem] border border-slate-100 shadow-xl space-y-10">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <div className="space-y-1">
+              <h2 className="text-3xl font-black text-slate-900 tracking-tighter uppercase">{selectedCase.id}</h2>
+              <div className="flex items-center gap-3">
+                <p className="text-sm font-bold text-slate-500 italic">{selectedCase.type}</p>
+                <span className="w-1.5 h-1.5 rounded-full bg-slate-200" />
+                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Submitted {selectedCase.date}</p>
               </div>
-            ))}
+            </div>
+            <span className={`px-5 py-2 bg-teal-50 text-teal-700 text-[10px] font-black rounded-full uppercase tracking-widest ring-8 ring-teal-50/50`}>
+              {selectedCase.status}
+            </span>
           </div>
-        </div>
 
-        {selectedCase.id === 'DF-2026-0891' && (
-          <div className="p-6 bg-orange-50 rounded-3xl border border-orange-100 space-y-4">
-             <div className="flex gap-4">
-                <div className="w-10 h-10 bg-white rounded-2xl flex items-center justify-center text-orange-600 shadow-sm flex-shrink-0">
-                   <MessageSquare className="w-5 h-5" />
+          <div className="h-px bg-slate-100 w-full" />
+
+          {/* Timeline */}
+          <div className="space-y-8">
+            <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] flex items-center gap-2">
+              <Clock className="w-4 h-4" /> Case Lifecycle Status
+            </h3>
+            <div className="relative border-l-2 border-slate-100 ml-4 space-y-12 py-4">
+              {[
+                { label: 'Complaint Received', done: true, time: '26 Apr 10:00 AM' },
+                { label: 'Under Review', done: true, time: '26 Apr 14:00 PM' },
+                { label: 'Routed to Agency', done: true, time: '27 Apr 09:42 AM', desc: 'Routed to CID Cyber Police Centre.' },
+                { label: 'Investigation Opened', done: selectedCase.stage >= 4, time: selectedCase.stage >= 4 ? 'Today' : 'Pending', active: selectedCase.stage === 4 },
+                { label: 'Evidence Review', done: selectedCase.stage >= 5, time: 'Pending', active: selectedCase.stage === 5 }
+              ].map((s, i) => (
+                <div key={i} className="relative pl-10 group">
+                  <div className={`absolute w-5 h-5 rounded-full -left-[11px] top-1 z-10 transition-all ${
+                    s.done ? 'bg-teal-600 ring-8 ring-teal-50 shadow-lg shadow-teal-100' : 'bg-slate-100 ring-8 ring-white'
+                  } ${s.active ? 'animate-pulse' : ''}`} />
+                  <div className={`space-y-1 ${s.done ? 'opacity-100' : 'opacity-40'}`}>
+                    <p className={`text-base font-black uppercase tracking-tight ${s.done ? 'text-slate-900' : 'text-slate-400'}`}>{s.label}</p>
+                    <div className="flex items-center gap-3">
+                      {s.time && <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{s.time}</p>}
+                      {s.desc && <span className="w-1 h-1 bg-slate-200 rounded-full" />}
+                      {s.desc && <p className="text-[11px] font-bold text-slate-500 italic">{s.desc}</p>}
+                    </div>
+                  </div>
                 </div>
-                <div className="space-y-1">
-                   <p className="text-xs font-black text-orange-700 uppercase">Message from Investigator</p>
-                   <p className="text-sm text-orange-800 leading-relaxed italic">"Could you please provide the full screenshot of the bank transaction SMS you received? The one provided is partially cropped."</p>
-                </div>
-             </div>
-             <textarea className="w-full p-4 rounded-2xl border border-orange-200 bg-white text-sm focus:ring-2 focus:ring-orange-200 outline-none placeholder:text-orange-300" rows={3} placeholder="Write your response..."></textarea>
-             <button className="w-full h-12 bg-orange-600 text-white font-bold rounded-2xl transition-colors hover:bg-orange-700">Send Response & File</button>
+              ))}
+            </div>
           </div>
-        )}
+
+          {selectedCase.id === 'DF-2026-0891' && (
+            <div className="p-10 bg-slate-900 rounded-[2.5rem] shadow-2xl relative overflow-hidden group">
+               <div className="absolute top-0 right-0 p-8 opacity-20 pointer-events-none group-hover:scale-110 transition-transform duration-500">
+                 <MessageSquare className="w-24 h-24 text-teal-400" />
+               </div>
+               <div className="relative z-10 space-y-8">
+                  <div className="flex gap-6">
+                    <div className="w-14 h-14 bg-teal-500 rounded-2xl flex items-center justify-center text-white shadow-xl shadow-teal-500/20 flex-shrink-0">
+                       <MessageSquare className="w-7 h-7" />
+                    </div>
+                    <div className="space-y-2">
+                       <p className="text-[10px] font-black text-teal-400 uppercase tracking-[0.2em] italic">Investigator Notice</p>
+                       <p className="text-lg font-medium text-white leading-relaxed italic pr-12">
+                         "Could you please provide the full screenshot of the bank transaction SMS you received? The one provided is partially cropped."
+                       </p>
+                    </div>
+                  </div>
+                  <div className="space-y-4">
+                    <textarea 
+                      className="w-full p-6 rounded-3xl border border-white/10 bg-white/5 text-white text-sm focus:ring-2 focus:ring-teal-500/50 outline-none placeholder:text-teal-500/30 min-h-[120px]" 
+                      placeholder="Write your response here..."
+                    ></textarea>
+                    <button className="w-full h-14 bg-teal-500 text-white font-black uppercase tracking-widest rounded-2xl transition-all hover:bg-teal-400 active:scale-[0.98] shadow-xl shadow-teal-500/10">
+                      Send Secure Response & Upload File
+                    </button>
+                  </div>
+               </div>
+            </div>
+          )}
+        </div>
       </div>
     );
   }
