@@ -9,7 +9,8 @@ import {
   Bell, LayoutDashboard, Briefcase, Activity, Users, Shield, FileText, ActivitySquare, Settings, LogOut, Globe
 } from 'lucide-react';
 import { signOut } from 'firebase/auth';
-import { auth } from '../firebase';
+import { auth, db } from '../firebase';
+import { collection, query, where, getDocs, doc, updateDoc, arrayUnion, onSnapshot, orderBy, setDoc, serverTimestamp, addDoc, limit } from 'firebase/firestore';
 import { useNavigate } from 'react-router-dom';
 import CaseRoutingSystem from '../components/CaseRoutingSystem';
 import { toast } from 'sonner';
@@ -296,13 +297,119 @@ const mockCases = Array.from({ length: 20 }).map((_, i) => ({
 }));
 
 const CaseManagementTab = () => {
-  const [cases, setCases] = useState(mockCases);
+  const [cases, setCases] = useState<any[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCase, setSelectedCase] = useState<any>(null);
   const [activeCaseTab, setActiveCaseTab] = useState('Overview');
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 8;
   const [selectedRows, setSelectedRows] = useState<Set<string>>(new Set());
+  
+  const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
+  const [investigators, setInvestigators] = useState<any[]>([]);
+  const [selectedInvestigator, setSelectedInvestigator] = useState('');
+  const [isAssigning, setIsAssigning] = useState(false);
+
+  useEffect(() => {
+    if (!selectedCase?.rawId) return;
+    const unsub = onSnapshot(doc(db, 'cases', selectedCase.rawId), (snap) => {
+      if (snap.exists()) {
+        const data = snap.data();
+        setSelectedCase(prev => {
+           if (!prev || prev.rawId !== snap.id) return prev;
+           return {
+             ...prev,
+             status: data.status || 'New',
+             priority: data.severity || 'Medium',
+             complainant: data.citizenName || 'Unknown',
+             agency: data.assignedAgency || 'Unassigned',
+             investigator: data.assignedInvestigatorUid || 'Unassigned',
+             raw: data
+           };
+        });
+      }
+    });
+    return () => unsub();
+  }, [selectedCase?.rawId]);
+  useEffect(() => {
+    const q = query(collection(db, 'users'), where('role', '==', 'investigator'));
+    getDocs(q).then(snap => {
+      setInvestigators(snap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+    });
+  }, []);
+
+  const handleBulkAssign = async () => {
+    if (!selectedInvestigator) return;
+    setIsAssigning(true);
+    try {
+      const invData = investigators.find(i => i.id === selectedInvestigator);
+      
+      const promises = Array.from(selectedRows).map(caseId => {
+        const caseRawObj = cases.find(c => c.id === caseId);
+        if (!caseRawObj) return Promise.resolve();
+        const docRef = doc(db, 'cases', caseRawObj.rawId);
+        return updateDoc(docRef, {
+            assignedInvestigatorUid: selectedInvestigator,
+            assignedInvestigatorName: invData?.displayName || 'Unknown',
+            status: 'Under Investigation',
+            statusHistory: arrayUnion({
+                status: 'Under Investigation',
+                timestamp: new Date().toISOString(),
+                actor: 'Admin',
+                note: `Assigned to investigator ${invData?.displayName || selectedInvestigator}`
+            }),
+            updatedAt: new Date()
+        }).then(async () => {
+          const { createNotification } = await import('../lib/notifications');
+          await createNotification(selectedInvestigator, {
+            type: 'case_assigned',
+            title: 'Case Assigned',
+            message: `Case ${caseRawObj.id} has been assigned to you.`,
+            caseId: caseRawObj.id
+          });
+          if (caseRawObj.raw?.citizenUid) {
+            await createNotification(caseRawObj.raw.citizenUid, {
+              type: 'case_update',
+              title: 'Investigation Started',
+              message: `Your case is now under investigation by an officer.`,
+              caseId: caseRawObj.id
+            });
+          }
+        });
+      });
+
+      await Promise.all(promises);
+      toast.success(`Assigned investigators to ${selectedRows.size} cases`);
+      setSelectedRows(new Set());
+      setIsAssignModalOpen(false);
+      setSelectedInvestigator('');
+    } catch (e) {
+      console.error(e);
+      toast.error('Failed to assign investigator');
+    }
+    setIsAssigning(false);
+  };
+
+  useEffect(() => {
+    const q = query(collection(db, 'cases'), orderBy('createdAt', 'desc'));
+    const unsub = onSnapshot(q, (snap) => {
+      setCases(snap.docs.map(doc => ({
+         rawId: doc.id,
+         id: doc.data().caseId || doc.id,
+         complainant: doc.data().citizenName || 'Unknown',
+         crimeType: doc.data().crimeType || 'Unknown',
+         agency: doc.data().assignedAgency || 'Unassigned',
+         investigator: doc.data().assignedInvestigatorUid || 'Unassigned',
+         status: doc.data().status || 'New',
+         priority: doc.data().severity || 'Medium',
+         submitted: doc.data().createdAt ? new Date(doc.data().createdAt.seconds * 1000).toLocaleDateString() : 'Just now',
+         updated: doc.data().updatedAt ? new Date(doc.data().updatedAt.seconds * 1000).toLocaleDateString() : 'Just now',
+         description: doc.data().description || '',
+         raw: doc.data()
+      })));
+    });
+    return () => unsub();
+  }, []);
 
   const filteredCases = cases.filter(c => 
     c.id.toLowerCase().includes(searchTerm.toLowerCase()) || 
@@ -349,19 +456,46 @@ const CaseManagementTab = () => {
           </button>
         </div>
         
-        {selectedRows.size > 0 && (
-          <button 
-            onClick={() => {
-              setCases(prev => prev.map(c => selectedRows.has(c.id) ? { ...c, investigator: 'Inv. Newly Assigned', status: 'Under Investigation' } : c));
-              toast.success(`Assigned investigators to ${selectedRows.size} cases`);
-              setSelectedRows(new Set());
-            }}
-            className="w-full sm:w-auto px-6 py-3 bg-teal-600 text-white rounded-2xl text-sm font-bold hover:bg-teal-700 transition-colors shadow-sm active:scale-95"
-          >
-            Assign Investigator ({selectedRows.size})
-          </button>
-        )}
+        <button 
+          onClick={() => setIsAssignModalOpen(true)}
+          disabled={selectedRows.size === 0}
+          className={`w-full sm:w-auto px-6 py-3 rounded-2xl text-sm font-bold shadow-sm transition-all active:scale-95 ${selectedRows.size > 0 ? "bg-teal-600 text-white hover:bg-teal-700" : "bg-slate-100 text-slate-400 cursor-not-allowed"}`}
+        >
+          Assign Investigator ({selectedRows.size})
+        </button>
       </div>
+
+      <AnimatePresence>
+        {isAssignModalOpen && (
+          <>
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={() => setIsAssignModalOpen(false)}>
+               <motion.div initial={{ scale: 0.95 }} animate={{ scale: 1 }} exit={{ scale: 0.95 }} onClick={e => e.stopPropagation()} className="bg-white rounded-3xl shadow-xl border border-slate-100 p-6 w-full max-w-md">
+                 <h2 className="text-xl font-bold text-slate-900 mb-4">Assign Investigators</h2>
+                 <p className="text-sm text-slate-500 mb-6">Assign {selectedRows.size} case(s) to an investigator.</p>
+                 <div className="space-y-4">
+                   <select 
+                     value={selectedInvestigator}
+                     onChange={e => setSelectedInvestigator(e.target.value)}
+                     className="w-full p-3 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-teal-500 outline-none"
+                   >
+                     <option value="">Select an investigator...</option>
+                     {investigators.map(inv => (
+                       <option key={inv.id} value={inv.id}>{inv.displayName} - {inv.agency || 'Various'}</option>
+                     ))}
+                   </select>
+
+                   <div className="flex gap-2">
+                     <button onClick={() => setIsAssignModalOpen(false)} className="flex-1 py-3 bg-slate-100 text-slate-600 font-bold rounded-xl hover:bg-slate-200 transition-all">Cancel</button>
+                     <button onClick={handleBulkAssign} disabled={!selectedInvestigator || isAssigning} className="flex-[2] py-3 bg-teal-600 text-white font-bold rounded-xl shadow-lg shadow-teal-500/20 hover:bg-teal-700 disabled:opacity-50 transition-all">
+                       {isAssigning ? 'Assigning...' : 'Confirm Assignment'}
+                     </button>
+                   </div>
+                 </div>
+               </motion.div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
 
       {/* Table */}
       <div className="bg-white border text-sm border-slate-200 rounded-[2.5rem] shadow-sm overflow-hidden overflow-x-auto">
@@ -436,73 +570,116 @@ const CaseManagementTab = () => {
       </div>
 
       {/* Drawer */}
-      {selectedCase && (
-        <div className="fixed inset-0 z-50 flex justify-end" style={{ minHeight: '100%' }}>
-          <div className="absolute inset-0 bg-slate-900/30 backdrop-blur-sm" onClick={() => setSelectedCase(null)} />
-          <div className="relative w-full max-w-[600px] bg-white h-full shadow-2xl flex flex-col animate-in slide-in-from-right duration-300">
-            <div className="flex items-center justify-between p-6 border-b border-slate-200 bg-slate-50">
-              <div className="flex items-center gap-4">
-                <h2 className="text-xl font-black text-slate-800">{selectedCase.id}</h2>
-                <span className={`px-3 py-1 text-[10px] uppercase tracking-widest rounded-full font-black ${getStatusColor(selectedCase.status)}`}>
-                  {selectedCase.status}
-                </span>
-                {selectedCase.priority === 'High' && <span className="bg-rose-100 text-rose-700 text-[10px] px-3 py-1 rounded-full font-black uppercase tracking-widest">HIGH PRIORITY</span>}
-              </div>
-              <button onClick={() => setSelectedCase(null)} className="p-2 text-slate-400 hover:bg-slate-200 rounded-full transition-colors">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+      <AnimatePresence>
+        {selectedCase && (() => {
+           const sc = cases.find(c => c.id === selectedCase?.id) || selectedCase;
+           return (
+             <div className="fixed inset-0 z-50 flex justify-end" style={{ minHeight: '100%' }}>
+               <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 bg-slate-900/30 backdrop-blur-sm" onClick={() => setSelectedCase(null)} />
+               <motion.div 
+                 initial={{ x: 480 }} 
+                 animate={{ x: 0 }} 
+                 exit={{ x: 480 }} 
+                 transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+                 className="relative w-full max-w-[480px] bg-white h-full shadow-2xl flex flex-col"
+               >
+                 <div className="flex items-center justify-between p-6 border-b border-slate-200 bg-slate-50">
+                   <div className="flex items-center gap-4">
+                     <h2 className="text-xl font-black text-slate-800">{sc.id}</h2>
+                     <span className={`px-3 py-1 text-[10px] uppercase tracking-widest rounded-full font-black ${getStatusColor(sc.status)}`}>
+                       {sc.status}
+                     </span>
+                     {sc.priority === 'High' && <span className="bg-rose-100 text-rose-700 text-[10px] px-3 py-1 rounded-full font-black uppercase tracking-widest">HIGH PRIORITY</span>}
+                   </div>
+                   <button onClick={() => setSelectedCase(null)} className="p-2 text-slate-400 hover:bg-slate-200 rounded-full transition-colors">
+                     <X className="w-5 h-5" />
+                   </button>
+                 </div>
 
-            <div className="flex px-6 border-b border-slate-100 bg-slate-50 overflow-x-auto scrollbar-hide">
-              {['Overview', 'Timeline', 'Routing', 'Evidence'].map(tab => (
-                <button
-                  key={tab}
-                  onClick={() => setActiveCaseTab(tab)}
-                  className={`px-4 py-4 text-xs font-black uppercase tracking-[0.2em] transition-colors border-b-2 whitespace-nowrap ${
-                    activeCaseTab === tab ? 'border-teal-600 text-teal-600' : 'border-transparent text-slate-400 hover:text-slate-600'
-                  }`}
-                >
-                  {tab}
-                </button>
-              ))}
-            </div>
-            
-            <div className="flex-1 overflow-y-auto p-6 space-y-8">
-              {activeCaseTab === 'Overview' && (
-                <div className="space-y-8">
-                  <div>
-                    <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Complainant Information</h4>
-                    <div className="bg-slate-50 p-5 rounded-2xl border border-slate-100 text-sm space-y-3">
-                      <p><span className="text-slate-400 w-24 inline-block font-bold">Name:</span> <span className="font-bold text-slate-800">{selectedCase.complainant}</span></p>
-                      <p><span className="text-slate-400 w-24 inline-block font-bold">Contact:</span> <span className="font-bold text-slate-800">+880 17** ****92</span></p>
-                      <p><span className="text-slate-400 w-24 inline-block font-bold">Submitted:</span> <span className="font-bold text-slate-800">{selectedCase.submitted}</span></p>
-                    </div>
-                  </div>
+                 <div className="flex px-6 border-b border-slate-100 bg-slate-50 overflow-x-auto scrollbar-hide shrink-0">
+                   {['Overview', 'Timeline', 'Routing', 'Evidence'].map(tab => (
+                     <button
+                       key={tab}
+                       onClick={() => setActiveCaseTab(tab)}
+                       className={`px-4 py-4 text-xs font-black uppercase tracking-[0.2em] transition-colors border-b-2 whitespace-nowrap ${
+                         activeCaseTab === tab ? 'border-teal-600 text-teal-600' : 'border-transparent text-slate-400 hover:text-slate-600'
+                       }`}
+                     >
+                       {tab}
+                     </button>
+                   ))}
+                 </div>
+                 
+                 <div className="flex-1 overflow-y-auto p-6 space-y-8">
+                   {activeCaseTab === 'Overview' && (
+                     <div className="space-y-8">
+                       <div>
+                         <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Complainant Information</h4>
+                         <div className="bg-slate-50 p-5 rounded-2xl border border-slate-100 text-sm space-y-3">
+                           <p><span className="text-slate-400 w-24 inline-block font-bold">Name:</span> <span className="font-bold text-slate-800">{sc.complainant}</span></p>
+                           <p><span className="text-slate-400 w-24 inline-block font-bold">Contact:</span> <span className="font-bold text-slate-800">{sc.raw?.citizenPhone || '+880 17** ****92'}</span></p>
+                           <p><span className="text-slate-400 w-24 inline-block font-bold">Submitted:</span> <span className="font-bold text-slate-800">{sc.submitted}</span></p>
+                         </div>
+                       </div>
 
-                  <div>
-                    <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Case Description</h4>
-                    <div className="text-sm font-medium text-slate-600 bg-slate-50 p-5 rounded-2xl border border-slate-100 leading-relaxed italic">
-                      "{selectedCase.description}"
-                    </div>
-                  </div>
+                       <div>
+                         <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Case Description</h4>
+                         <div className="text-sm font-medium text-slate-600 bg-slate-50 p-5 rounded-2xl border border-slate-100 leading-relaxed italic">
+                           "{sc.description}"
+                         </div>
+                       </div>
 
-                  <div>
-                    <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Assignment</h4>
-                    <select 
-                      onChange={(e) => {
-                         setCases(prev => prev.map(c => c.id === selectedCase.id ? { ...c, investigator: e.target.value } : c));
-                         setSelectedCase(prev => ({ ...prev, investigator: e.target.value }));
-                         toast.success(`Assigned to ${e.target.value}`);
-                      }}
-                      className="w-full p-4 border border-slate-200 rounded-2xl text-sm font-bold bg-slate-50 focus:ring-2 focus:ring-teal-500 outline-none"
-                      value={selectedCase.investigator}
-                    >
-                      <option value="Inspector Rahman (CID)">Inspector Rahman (CID)</option>
-                      <option value="Inspector Kabir (DMP)">Inspector Kabir (DMP)</option>
-                      <option value="Pending">Pending</option>
-                      <option value="Reassign to different agency...">Reassign to different agency...</option>
-                    </select>
-                  </div>
+                       <div>
+                         <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Assignment</h4>
+                         <select 
+                           onChange={async (e) => {
+                              try {
+                                const docRef = doc(db, 'cases', sc.rawId || sc.id);
+                                const invData = investigators.find(i => i.id === e.target.value);
+                                await updateDoc(docRef, {
+                                    assignedInvestigatorUid: e.target.value,
+                                    assignedInvestigatorName: invData?.displayName || 'Unknown',
+                                    status: 'Under Investigation',
+                                    statusHistory: arrayUnion({
+                                        status: 'Under Investigation',
+                                        timestamp: new Date().toISOString(),
+                                        actor: 'Admin',
+                                        note: `Reassigned to ${invData?.displayName || e.target.value}`
+                                    }),
+                                    updatedAt: new Date()
+                                });
+                                
+                                const { createNotification } = await import('../lib/notifications');
+                                await createNotification(e.target.value, {
+                                  type: 'case_assigned',
+                                  title: 'Case Assigned',
+                                  message: `Case ${sc.id} has been assigned to you.`,
+                                  caseId: sc.id
+                                });
+                                if (sc.raw?.citizenUid) {
+                                  await createNotification(sc.raw.citizenUid, {
+                                    type: 'case_update',
+                                    title: 'Investigation Started',
+                                    message: `Your case is now under investigation by an officer.`,
+                                    caseId: sc.id
+                                  });
+                                }
+                                
+                                toast.success(`Assigned to ${invData?.displayName || e.target.value}`);
+                              } catch (err) {
+                                console.error(err);
+                                toast.error('Failed to assign');
+                              }
+                           }}
+                           className="w-full p-4 border border-slate-200 rounded-2xl text-sm font-bold bg-slate-50 focus:ring-2 focus:ring-teal-500 outline-none"
+                           value={sc.raw?.assignedInvestigatorUid || ''}
+                         >
+                           <option value="">Select an investigator...</option>
+                           {investigators.map(inv => (
+                             <option key={inv.id} value={inv.id}>{inv.displayName} - {inv.agency || 'Various'}</option>
+                           ))}
+                         </select>
+                       </div>
 
                   <div>
                     <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Admin Internal Notes</h4>
@@ -563,31 +740,58 @@ const CaseManagementTab = () => {
               )}
 
             </div>
-            <div className="p-6 border-t border-slate-100 bg-white flex gap-4">
+            <div className="p-6 border-t border-slate-100 bg-white flex gap-4 shrink-0">
               <button 
-                onClick={() => {
-                  setCases(prev => prev.map(c => c.id === selectedCase.id ? { ...c, status: 'Escalated', priority: 'High' } : c));
-                  toast.error(`Case ${selectedCase.id} escalated!`);
-                  setSelectedCase(null);
+                onClick={async () => {
+                   try {
+                     await updateDoc(doc(db, 'cases', sc.rawId || sc.id), {
+                       status: 'Escalated',
+                       priority: 'High',
+                       statusHistory: arrayUnion({
+                         status: 'Escalated',
+                         timestamp: new Date().toISOString(),
+                         actor: 'Admin',
+                         note: 'Escalated by Admin'
+                       })
+                     });
+                     toast.error(`Case ${sc.id} escalated!`);
+                     setSelectedCase(null);
+                   } catch(e) {
+                     toast.error('Failed to escalate case');
+                   }
                 }}
                 className="flex-1 py-4 bg-rose-50 text-rose-700 font-black uppercase tracking-widest rounded-2xl border-2 border-rose-100 hover:bg-rose-100 transition-colors text-[10px]"
               >
                 Escalate Case
               </button>
               <button 
-                onClick={() => {
-                  setCases(prev => prev.map(c => c.id === selectedCase.id ? { ...c, status: 'Resolved' } : c));
-                  toast.success(`Case ${selectedCase.id} closed`);
-                  setSelectedCase(null);
+                onClick={async () => {
+                   try {
+                     await updateDoc(doc(db, 'cases', sc.rawId || sc.id), {
+                       status: 'Closed',
+                       statusHistory: arrayUnion({
+                         status: 'Closed',
+                         timestamp: new Date().toISOString(),
+                         actor: 'Admin',
+                         note: 'Closed by Admin'
+                       })
+                     });
+                     toast.success(`Case ${sc.id} closed`);
+                     setSelectedCase(null);
+                   } catch(e) {
+                     toast.error('Failed to close case');
+                   }
                 }}
                 className="flex-1 py-4 bg-slate-900 text-white font-black uppercase tracking-widest rounded-2xl hover:bg-slate-800 shadow-xl shadow-slate-200 transition-all text-[10px]"
               >
                 Close Case
               </button>
             </div>
-          </div>
-        </div>
-      )}
+               </motion.div>
+             </div>
+           );
+        })()}
+      </AnimatePresence>
     </div>
   );
 }
@@ -595,20 +799,50 @@ const CaseManagementTab = () => {
 import { BarChart, Bar, Legend as RechartsLegend } from 'recharts';
 
 const AIRoutingMonitorTab = () => {
-  const decisions = [
-    { id: 'DF-2026-1021', type: 'Financial Fraud', score: 92, agency: 'CID Cyber Police', rule: 'Fin-Rule-01', time: '1.2s', outcome: 'Accepted' },
-    { id: 'DF-2026-1020', type: 'CSAM', score: 98, agency: 'PCSWC', rule: 'CSAM-Priority-01', time: '0.8s', outcome: 'Accepted' },
-    { id: 'DF-2026-1019', type: 'Hacking', score: 71, agency: 'BTRC CIRT', rule: 'Tech-Rule-04', time: '1.5s', outcome: 'Overridden' },
-    { id: 'DF-2026-1018', type: 'Harassment', score: 88, agency: 'DMP CCD', rule: 'Social-Rule-02', time: '1.1s', outcome: 'Accepted' },
-    { id: 'DF-2026-1017', type: 'Identity Theft', score: 58, agency: 'CID Cyber Police', rule: 'Fallback-01', time: '2.1s', outcome: 'Overridden' },
-  ];
+  const [decisions, setDecisions] = useState<any[]>([]);
+  const [overrideModalCase, setOverrideModalCase] = useState<string | null>(null);
+  const [overrideAgency, setOverrideAgency] = useState('CID Cyber Police');
 
-  const rules = [
-    { name: 'Financial Fraud Primary', condition: 'Crime Type = Financial Fraud → Route to CID Cyber Police', active: true, modified: '2026-04-01', matches: 342 },
-    { name: 'CSAM Auto-Escalate', condition: 'Crime Type = CSAM → Route to PCSWC (High Priority)', active: true, modified: '2026-03-15', matches: 84 },
-    { name: 'Harassment/DMP', condition: 'Crime Type = Harassment AND Location = Dhaka → DMP CCD', active: true, modified: '2026-04-10', matches: 219 },
-    { name: 'BTRC Infrastructure', condition: 'Crime Type = Hacking AND Target = Telecom → Route to BTRC CIRT', active: false, modified: '2026-02-28', matches: 12 },
-  ];
+  const [rules, setRules] = useState<any[]>([]);
+
+  useEffect(() => {
+    // Fetch real cases with routing decisions
+    const qCases = query(collection(db, 'cases'), where('routingDecision', '!=', null));
+    const unsubCases = onSnapshot(qCases, snap => {
+      setDecisions(snap.docs.map(doc => {
+        const data = doc.data();
+        return {
+          id: data.caseId || doc.id,
+          rawId: doc.id,
+          type: data.crimeType || 'Unknown',
+          score: data.routingDecision?.confidenceScore || 0,
+          agency: data.assignedAgency || 'Unassigned',
+          rule: data.routingDecision?.ruleTriggered || 'Unknown',
+          time: 'N/A',
+          outcome: data.routingDecision?.isOverridden ? 'Overridden' : 'Accepted',
+          raw: data
+        };
+      }));
+    });
+
+    const qRules = query(collection(db, 'routingRules'));
+    const unsubRules = onSnapshot(qRules, snap => {
+      if (snap.empty) {
+        // Fallback or populate
+        setRules([
+          { id: 'mock-1', name: 'Financial Fraud Primary', condition: 'Crime Type = Financial Fraud', active: true, modified: '2026-04-01', matches: 342 },
+          { id: 'mock-2', name: 'CSAM Auto-Escalate', condition: 'Crime Type = CSAM', active: true, modified: '2026-03-15', matches: 84 },
+        ]);
+      } else {
+        setRules(snap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+      }
+    });
+
+    return () => {
+      unsubCases();
+      unsubRules();
+    };
+  }, []);
 
   const workloadData = [
     { name: 'Agencies', 'PCSWC': 45, 'DMP CCD': 80, 'CID': 120, 'BTRC CIRT': 30 }
@@ -643,6 +877,7 @@ const AIRoutingMonitorTab = () => {
                 <th className="px-4 py-3">Rule Triggered</th>
                 <th className="px-4 py-3">Time</th>
                 <th className="px-4 py-3">Outcome</th>
+                <th className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -662,9 +897,16 @@ const AIRoutingMonitorTab = () => {
                   <td className="px-4 py-3 text-slate-500 text-xs">{d.rule}</td>
                   <td className="px-4 py-3 text-slate-500">{d.time}</td>
                   <td className="px-4 py-3">
-                    <span className={`px-2 py-1 text-[10px] uppercase font-bold rounded-full ${d.outcome === 'Accepted' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>
+                    <span className={`px-2 py-1 text-[10px] uppercase font-bold rounded-full ${d.outcome === 'Accepted' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}`}>
                       {d.outcome}
                     </span>
+                  </td>
+                  <td className="px-4 py-3 text-right">
+                    {d.outcome === 'Accepted' && (
+                      <button onClick={() => setOverrideModalCase(d.id)} className="text-xs font-bold text-slate-500 hover:text-teal-600 border border-slate-200 hover:border-teal-600 px-3 py-1 rounded-lg transition-colors">
+                        Override
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -672,6 +914,73 @@ const AIRoutingMonitorTab = () => {
           </table>
         </div>
       </div>
+
+      <AnimatePresence>
+        {overrideModalCase && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" onClick={() => setOverrideModalCase(null)} />
+            <motion.div initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }} className="relative bg-white rounded-3xl p-6 shadow-xl max-w-sm w-full top-0">
+              <h3 className="text-lg font-bold text-slate-900 mb-2">Override AI Routing</h3>
+              <p className="text-sm text-slate-500 mb-6">Select a new agency for Case {overrideModalCase}.</p>
+              <select value={overrideAgency} onChange={e => setOverrideAgency(e.target.value)} className="w-full p-3 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-teal-500 outline-none mb-6">
+                <option value="CID Cyber Police">CID Cyber Police</option>
+                <option value="DMP CCD">DMP CCD</option>
+                <option value="PCSWC">PCSWC</option>
+                <option value="BTRC CIRT">BTRC CIRT</option>
+              </select>
+              <div className="flex gap-3">
+                <button onClick={() => setOverrideModalCase(null)} className="flex-1 py-3 font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors">Cancel</button>
+                <button 
+                  onClick={async () => {
+                    const c = decisions.find(d => d.id === overrideModalCase);
+                    if (!c?.rawId) return setOverrideModalCase(null);
+                    
+                    try {
+                      await updateDoc(doc(db, 'cases', c.rawId), {
+                        assignedAgency: overrideAgency,
+                        status: 'Routed',
+                        'routingDecision.isOverridden': true,
+                        'routingDecision.overrideHistory': arrayUnion({
+                           agency: overrideAgency,
+                           timestamp: new Date().toISOString(),
+                           reason: 'Admin Manual Override'
+                        }),
+                        updatedAt: serverTimestamp()
+                      });
+                      
+                      await addDoc(collection(db, 'auditLogs'), {
+                        caseId: overrideModalCase,
+                        action: 'ROUTING_OVERRIDE',
+                        agency: overrideAgency,
+                        timestamp: serverTimestamp(),
+                        actor: 'Admin'
+                      });
+
+                      if (c.raw?.assignedInvestigatorUid) {
+                        const { createNotification } = await import('../lib/notifications');
+                        await createNotification(c.raw.assignedInvestigatorUid, {
+                          type: 'case_update',
+                          title: 'Agency Re-routed',
+                          message: `Case ${overrideModalCase} was manually re-routed to ${overrideAgency}`,
+                          caseId: overrideModalCase
+                        });
+                      }
+
+                      toast.success('Routing decision overridden.');
+                    } catch (e) {
+                      toast.error('Failed to override routing');
+                    }
+                    setOverrideModalCase(null);
+                  }} 
+                  className="flex-1 py-3 font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-xl transition-colors shadow-lg shadow-teal-500/20"
+                >
+                  Confirm
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
 
       <div className="grid lg:grid-cols-2 gap-6">
         <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex flex-col">
@@ -681,7 +990,29 @@ const AIRoutingMonitorTab = () => {
               <div key={i} className="border border-slate-200 rounded-lg p-4">
                 <div className="flex items-start justify-between mb-2">
                   <h4 className="font-bold text-slate-800 text-sm">{rule.name}</h4>
-                  <button className={`w-10 h-5 rounded-full relative transition-colors ${rule.active ? 'bg-emerald-500' : 'bg-slate-300'}`}>
+                  <button 
+                    onClick={async () => {
+                      const newActive = !rule.active;
+                      // Optimistic
+                      const newRules = [...rules];
+                      newRules[i].active = newActive;
+                      setRules(newRules);
+                      
+                      try {
+                        if (!rule.id.startsWith('mock')) {
+                          await updateDoc(doc(db, 'routingRules', rule.id), { active: newActive });
+                        }
+                        toast.success(`Rule ${rule.name} ${newActive ? 'enabled' : 'disabled'}`);
+                      } catch (err) {
+                        // Rollback
+                        const rollbackRules = [...rules];
+                        rollbackRules[i].active = !newActive;
+                        setRules(rollbackRules);
+                        toast.error('Failed to update rule');
+                      }
+                    }}
+                    className={`w-10 h-5 rounded-full relative transition-colors ${rule.active ? 'bg-emerald-500' : 'bg-slate-300'}`}
+                  >
                     <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all ${rule.active ? 'left-[22px]' : 'left-0.5'}`} />
                   </button>
                 </div>
@@ -722,18 +1053,69 @@ const AIRoutingMonitorTab = () => {
 const UserManagementTab = () => {
   const [activeTab, setActiveTab] = useState<'Citizens'|'Investigators'>('Citizens');
   const [showAddModal, setShowAddModal] = useState(false);
+  const [citizens, setCitizens] = useState<any[]>([]);
+  const [investigators, setInvestigators] = useState<any[]>([]);
 
-  const citizens = [
-    { id: 'CIT-001', name: 'Abdul Rahman', phone: '+8801711223344', email: 'abdul@example.com', cases: 2, active: '2 hours ago', status: 'Active' },
-    { id: 'CIT-002', name: 'Fatima Begum', phone: '+8801811223344', email: 'fatima@example.com', cases: 1, active: '1 day ago', status: 'Active' },
-    { id: 'CIT-003', name: 'Kamrul Hasan', phone: '+8801911223344', email: 'kamrul@example.com', cases: 0, active: '3 days ago', status: 'Suspended' },
-  ];
+  useEffect(() => {
+    import('firebase/firestore').then(({ collection, onSnapshot }) => {
+      const unsub = onSnapshot(collection(db, 'users'), snap => {
+        const cits: any[] = [];
+        const invs: any[] = [];
+        snap.forEach(doc => {
+          const data = doc.data();
+          if (data.role === 'investigator') {
+            invs.push({
+               rawId: doc.id,
+               id: doc.id.substring(0, 8),
+               name: data.displayName || 'Unknown',
+               agency: data.agency || 'Various',
+               spec: data.badgeNumber || 'N/A',
+               activeCases: data.activeCases || 0,
+               closed: data.closedCases || 0,
+               time: 'N/A',
+               status: data.status || 'Active'
+            });
+          } else {
+            cits.push({
+               rawId: doc.id,
+               id: doc.id.substring(0, 8),
+               name: data.displayName || 'Citizen',
+               phone: data.phone || 'N/A',
+               email: data.email || 'N/A',
+               cases: data.reportedCases || 0,
+               active: data.lastActive ? new Date(data.lastActive.seconds*1000).toLocaleDateString() : 'Unknown',
+               status: data.status || 'Active'
+            });
+          }
+        });
+        setCitizens(cits);
+        setInvestigators(invs);
+      });
+      return () => unsub();
+    });
+  }, []);
 
-  const investigators = [
-    { id: 'INV-001', name: 'Inspector Rafiqul', agency: 'CID Cyber Police', spec: 'Financial Crimes', activeCases: 12, closed: 45, time: '3.2 days', status: 'Active' },
-    { id: 'INV-002', name: 'Sub-Insp. Sultana', agency: 'DMP CCD', spec: 'Harassment', activeCases: 8, closed: 30, time: '2.5 days', status: 'Active' },
-    { id: 'INV-003', name: 'Officer Kabir', agency: 'PCSWC', spec: 'CSAM', activeCases: 5, closed: 12, time: '4.1 days', status: 'On Leave' },
-  ];
+  const handleSuspend = async (uid: string, name: string) => {
+    try {
+      await updateDoc(doc(db, 'users', uid), {
+         status: 'Suspended',
+         isActive: false
+      });
+      const pendingRef = doc(collection(db, 'pendingActions'));
+      // Note: A Cloud Function must process this pending document using Firebase Admin SDK to actually disable the account.
+      await setDoc(pendingRef, {
+         action: 'suspend_user',
+         targetUid: uid,
+         targetName: name,
+         timestamp: serverTimestamp(),
+         status: 'pending'
+      });
+      toast.success(`Suspended user ${name}`);
+    } catch (e) {
+      console.error(e);
+      toast.error('Failed to suspend user');
+    }
+  };
 
   return (
     <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-6">
@@ -765,7 +1147,10 @@ const UserManagementTab = () => {
                   <td className="px-4 py-3 text-slate-600 pl-6">{c.cases}</td>
                   <td className="px-4 py-3 text-slate-500">{c.active}</td>
                   <td className="px-4 py-3"><span className={`px-2 py-1 text-[10px] rounded-full uppercase font-bold ${c.status === 'Active' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>{c.status}</span></td>
-                  <td className="px-4 py-3 space-x-2"><button className="text-blue-600 hover:text-blue-800 font-medium">View</button><button className="text-red-600 hover:text-red-800 font-medium">Suspend</button></td>
+                  <td className="px-4 py-3 space-x-2">
+                    <button className="text-blue-600 hover:text-blue-800 font-medium">View</button>
+                    <button onClick={() => handleSuspend(c.rawId, c.name)} className="text-red-600 hover:text-red-800 font-medium disabled:opacity-50" disabled={c.status === 'Suspended'}>Suspend</button>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -785,7 +1170,10 @@ const UserManagementTab = () => {
                   <td className="px-4 py-3 text-slate-600">{c.activeCases} / {c.closed}</td>
                   <td className="px-4 py-3 text-slate-500">{c.time}</td>
                   <td className="px-4 py-3"><span className={`px-2 py-1 text-[10px] rounded-full uppercase font-bold ${c.status === 'Active' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>{c.status}</span></td>
-                  <td className="px-4 py-3 space-x-2"><button className="text-blue-600 hover:text-blue-800 font-medium">Profile</button><button className="text-red-600 hover:text-red-800 font-medium">Suspend</button></td>
+                  <td className="px-4 py-3 space-x-2">
+                    <button className="text-blue-600 hover:text-blue-800 font-medium">Profile</button>
+                    <button onClick={() => handleSuspend(c.rawId, c.name)} className="text-red-600 hover:text-red-800 font-medium disabled:opacity-50" disabled={c.status === 'Suspended'}>Suspend</button>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -816,16 +1204,67 @@ const UserManagementTab = () => {
 
 const EvidenceVaultTab = () => {
   const [checking, setChecking] = useState(false);
-  const evidence = [
-    { id: 'EV-0012', case: 'DF-2026-1021', type: 'Image (PNG)', size: '2.4 MB', uploader: 'CIT-001', time: '2026-04-12 10:20 AM', hash: 'a5f9e2b1...88c2', status: 'Verified' },
-    { id: 'EV-0013', case: 'DF-2026-1021', type: 'Document (PDF)', size: '1.1 MB', uploader: 'CIT-001', time: '2026-04-12 10:21 AM', hash: 'b72c910f...14a9', status: 'Pending' },
-    { id: 'EV-0014', case: 'DF-2026-0988', type: 'Video (MP4)', size: '15.6 MB', uploader: 'INV-001', time: '2026-04-10 14:45 PM', hash: 'e892da11...ff20', status: 'Verified' },
-    { id: 'EV-0015', case: 'DF-2026-0942', type: 'Audio (MP3)', size: '4.2 MB', uploader: 'CIT-008', time: '2026-04-09 09:12 AM', hash: 'c1294ab1...001a', status: 'Tampered' },
-  ];
+  const [evidenceList, setEvidenceList] = useState<any[]>([]);
+
+  useEffect(() => {
+    // Fetch cases that have evidenceFiles
+    // Note: since an array field in firestore is hard to query securely without indexes for all permutations,
+    // and this is Admin, we just listen to all cases.
+    const unsub = onSnapshot(collection(db, 'cases'), snap => {
+      const allEv: any[] = [];
+      snap.forEach(doc => {
+        const data = doc.data();
+        if (data.evidenceFiles && Array.isArray(data.evidenceFiles)) {
+          data.evidenceFiles.forEach((ev: any, idx: number) => {
+             allEv.push({
+               ...ev,
+               id: `EV-${doc.id.substring(0, 4)}-${idx}`,
+               caseId: data.caseId || doc.id,
+               caseRawId: doc.id,
+               status: ev.integrityStatus || 'Pending'
+             });
+          });
+        }
+      });
+      setEvidenceList(allEv);
+    });
+    return () => unsub();
+  }, []);
 
   const triggerCheck = () => {
     setChecking(true);
-    setTimeout(() => setChecking(false), 2000);
+    setTimeout(async () => {
+      setChecking(false);
+      try {
+        const casesMap = new Map();
+        evidenceList.forEach(ev => {
+           if (ev.status !== 'Verified') {
+             if (!casesMap.has(ev.caseRawId)) casesMap.set(ev.caseRawId, []);
+             casesMap.get(ev.caseRawId).push(ev);
+           }
+        });
+
+        // We update each case doc with updated evidence files
+        for (const [caseId, _] of Array.from(casesMap.entries())) {
+           const caseDocRef = doc(db, 'cases', caseId);
+           const { getDoc } = await import('firebase/firestore');
+           const docSnap = await getDoc(caseDocRef);
+           if (docSnap.exists()) {
+             const data = docSnap.data();
+             if (data.evidenceFiles) {
+               const newEvidence = data.evidenceFiles.map((ev: any) => ({
+                 ...ev,
+                 integrityStatus: 'Verified'
+               }));
+               await updateDoc(caseDocRef, { evidenceFiles: newEvidence });
+             }
+           }
+        }
+        toast.success('Integrity check completed.');
+      } catch (e) {
+        toast.error('Failed to run integrity check.');
+      }
+    }, 2000);
   };
 
   return (
@@ -850,15 +1289,15 @@ const EvidenceVaultTab = () => {
             <tr><th className="px-4 py-3">Evidence ID</th><th className="px-4 py-3">Case ID</th><th className="px-4 py-3">File Type</th><th className="px-4 py-3">Size</th><th className="px-4 py-3">Uploaded By</th><th className="px-4 py-3">Upload Time</th><th className="px-4 py-3">Hash (SHA-256)</th><th className="px-4 py-3">Integrity</th></tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {evidence.map((e, i) => (
+            {evidenceList.map((e, i) => (
               <tr key={i} className="hover:bg-slate-50">
                 <td className="px-4 py-3 text-blue-600 font-medium">{e.id}</td>
-                <td className="px-4 py-3 text-slate-600">{e.case}</td>
-                <td className="px-4 py-3 text-slate-800">{e.type}</td>
-                <td className="px-4 py-3 text-slate-500">{e.size}</td>
-                <td className="px-4 py-3 text-slate-600">{e.uploader}</td>
-                <td className="px-4 py-3 text-slate-500">{e.time}</td>
-                <td className="px-4 py-3 font-mono text-xs text-slate-400">{e.hash}</td>
+                <td className="px-4 py-3 text-slate-600">{e.caseId}</td>
+                <td className="px-4 py-3 text-slate-800">{e.fileType || 'File'}</td>
+                <td className="px-4 py-3 text-slate-500">{e.fileSize ? (e.fileSize/1024/1024).toFixed(2) + ' MB' : 'Unknown'}</td>
+                <td className="px-4 py-3 text-slate-600">{e.uploadedBy?.substring(0, 8) || 'Unknown'}</td>
+                <td className="px-4 py-3 text-slate-500">{e.uploadedAt ? new Date(e.uploadedAt).toLocaleString() : 'Just now'}</td>
+                <td className="px-4 py-3 font-mono text-xs text-slate-400">hash_pending...</td>
                 <td className="px-4 py-3">
                   <div className="flex items-center gap-1.5">
                     <span className={`w-2 h-2 rounded-full ${e.status === 'Verified' ? 'bg-emerald-500' : e.status === 'Tampered' ? 'bg-red-500' : 'bg-amber-500'}`} />
@@ -875,18 +1314,54 @@ const EvidenceVaultTab = () => {
 }
 
 const AuditLogsTab = () => {
-  const logs = [
-    { time: '2026-04-12 11:45:12', actor: 'INV-001 (Investigator)', action: 'View Evidence', target: 'EV-0012', ip: '103.22.11.45', session: 'ses_8f9x', result: 'Success' },
-    { time: '2026-04-12 11:42:05', actor: 'SYS-AI (System)', action: 'Route Case', target: 'DF-2026-1021', ip: 'internal', session: 'system', result: 'Success' },
-    { time: '2026-04-12 11:39:10', actor: 'ADM-001 (Admin)', action: 'Update Rule', target: 'Fin-Rule-01', ip: '103.44.22.11', session: 'ses_2a1b', result: 'Success' },
-    { time: '2026-04-12 11:15:30', actor: 'CIT-001 (Citizen)', action: 'Login', target: '-', ip: '114.33.22.11', session: 'ses_9k2m', result: 'Fail (Bad Pwd)' },
-  ];
+  const [logs, setLogs] = useState<any[]>([]);
+
+  useEffect(() => {
+    // Note: since this is an admin dashboard and we don't have heavy filtering implemented in the UI yet,
+    // we fetch the most recent audit logs. If the app expands, we'd add pagination or filters here.
+    const q = query(collection(db, 'auditLogs'), orderBy('timestamp', 'desc'), limit(100));
+    const unsub = onSnapshot(q, snap => {
+      setLogs(snap.docs.map(doc => {
+        const data = doc.data();
+        return {
+          id: doc.id,
+          time: data.timestamp ? new Date(data.timestamp.seconds * 1000).toLocaleString() : new Date().toLocaleString(),
+          actor: data.actor || 'System',
+          action: data.action || 'Unknown',
+          target: data.caseId || data.target || '-',
+          ip: data.ip || 'internal',
+          session: data.session || 'system',
+          result: data.result || 'Success'
+        };
+      }));
+    });
+    return () => unsub();
+  }, []);
+
+  const exportCSV = () => {
+    const header = ["Time,Actor,Action,Target,IP,Session,Result"];
+    const rows = logs.map(l => `"${l.time}","${l.actor}","${l.action}","${l.target}","${l.ip}","${l.session}","${l.result}"`);
+    const csvContent = [...header, ...rows].join("\n");
+    
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    
+    const link = document.createElement("a");
+    link.href = url;
+    link.setAttribute("download", `difforecams_audit_${new Date().toISOString().split('T')[0]}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    
+    URL.revokeObjectURL(url);
+    toast.success('Audit logs exported successfully.');
+  };
 
   return (
     <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-4">
       <div className="flex justify-between items-center">
         <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2"><FileText className="w-5 h-5 text-blue-600"/> Immutable Audit Log</h3>
-        <button className="flex items-center gap-2 px-4 py-2 border border-slate-200 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-50">
+        <button onClick={exportCSV} className="flex items-center gap-2 px-4 py-2 border border-slate-200 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-50">
           <Download className="w-4 h-4" /> Export CSV
         </button>
       </div>

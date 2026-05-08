@@ -123,6 +123,7 @@ interface CaseRoutingSystemProps {
   role?: 'admin' | 'investigator' | 'citizen';
   caseId?: string;
   status?: string;
+  statusHistory?: any[];
 }
 
 // --- ADMIN VIEW ---
@@ -560,7 +561,23 @@ const InvestigatorView = ({ caseId = "DF-2026-0891" }) => {
             <p className="text-xs text-slate-500 font-medium ml-14">Awaiting Admin manual review for external re-routing.</p>
           </div>
         ) : (
-          <button onClick={() => setFlagSubmitted(true)} className="bg-white p-8 rounded-[2.5rem] border border-slate-100 shadow-sm text-left group hover:scale-[1.02] transition-all hover:bg-amber-50 hover:border-amber-200">
+          <button onClick={async () => {
+            setFlagSubmitted(true);
+            try {
+              const { createNotification } = await import('../lib/notifications');
+              // Assuming there is an admin collection or querying for admins
+              // We'll write to a known admin uid if present, else just a generic "admin" collection
+              // For now, we will create the notification against a dummy "admin" uid per mock.
+              await createNotification('admin', {
+                 type: 'reroute_pending',
+                 title: 'Reroute Pending',
+                 message: `Re-route request for ${caseId} requires your review.`,
+                 caseId: caseId
+              });
+            } catch (e) {
+              console.error(e);
+            }
+          }} className="bg-white p-8 rounded-[2.5rem] border border-slate-100 shadow-sm text-left group hover:scale-[1.02] transition-all hover:bg-amber-50 hover:border-amber-200">
             <div className="w-12 h-12 bg-amber-100 text-amber-600 rounded-2xl flex items-center justify-center mb-6 group-hover:bg-amber-600 group-hover:text-white transition-colors"><Share2 className="w-5 h-5"/></div>
             <h4 className="text-lg font-black text-slate-800 uppercase tracking-tighter mb-2">Flag for External Re-route</h4>
             <p className="text-xs text-slate-500 font-medium">Request transfer to a completely different agency (e.g. PCSWC, DMP).</p>
@@ -592,16 +609,64 @@ const InvestigatorView = ({ caseId = "DF-2026-0891" }) => {
 };
 
 // --- CITIZEN VIEW ---
-const CitizenView = ({ status = "Routed" }) => {
-  const steps = [
-    { label: "Complaint Received", done: true, time: "May 3, 10:00 AM" },
-    { label: "Under Review", done: true, time: "May 3, 10:02 AM" },
-    { label: "Assigned to Specialists", done: true, active: true, time: "May 3, 10:15 AM" },
-    { label: "Investigation Started", done: false },
-    { label: "Resolution", done: false }
+const CitizenView = ({ status = "Routed", statusHistory = [] }: { status?: string, statusHistory?: any[] }) => {
+  const needsAction = status === 'action_required' || status === 'Pending Your Response';
+
+  const baseSteps = [
+    { key: "Submitted", label: "Complaint Received", done: false, time: null, active: false, actor: "System" },
+    { key: "Validating", label: "Under Review", done: false, time: null, active: false, actor: null },
+    { key: "Routed", label: "Routed to Specialists", done: false, time: null, active: false, actor: null },
+    { key: "Under Investigation", label: "Investigation Opened", done: false, time: null, active: false, actor: null },
+    { key: "Ready for Review", label: "Report Filed", done: false, time: null, active: false, actor: "Case Officer" },
+    { key: "Resolved", label: "Resolution", done: false, time: null, active: false, actor: null }
   ];
 
-  const needsAction = status === 'action_required';
+  if (statusHistory.some(s => s.status === 'Evidence Requested') || needsAction) {
+    baseSteps.splice(4, 0, { key: "Evidence Requested", label: "Evidence Requested", done: false, time: null, active: false, actor: "Case Officer" });
+  }
+
+  const steps = baseSteps.map(stepTemplate => {
+    let matchStatuses = [stepTemplate.key];
+    if (stepTemplate.key === "Routed") matchStatuses = ["Routed", "Flagged for Review", "Pending Manual Review"];
+    else if (stepTemplate.key === "Resolved") matchStatuses = ["Resolved", "Closed"];
+    
+    // Find the latest occurrence in history
+    const historyEntry = statusHistory.slice().reverse().find((h: any) => matchStatuses.includes(h.status));
+    
+    const isDone = !!historyEntry || matchStatuses.includes(status);
+    let displayTime = null;
+    let actorName = stepTemplate.actor;
+    
+    if (historyEntry) {
+      if (historyEntry.timestamp) {
+        let tsValue = historyEntry.timestamp;
+        if (tsValue.seconds) tsValue = tsValue.seconds * 1000;
+        displayTime = new Date(tsValue).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+      }
+      
+      // Sanitize actor name for citizens
+      if (historyEntry.actor) {
+        let actor = historyEntry.actor.toLowerCase();
+        if (actor.includes('system') || actor.includes('ai')) actorName = 'AI Engine';
+        else if (actor.includes('citizen')) actorName = 'System';
+        else actorName = 'Case Officer';
+      }
+    }
+
+    return {
+      ...stepTemplate,
+      done: isDone,
+      time: displayTime,
+      actor: actorName
+    };
+  });
+
+  // Determine active step
+  let lastDoneIdx = -1;
+  steps.forEach((s, idx) => { if (s.done) lastDoneIdx = idx; });
+  if (lastDoneIdx !== -1) steps[lastDoneIdx].active = true;
+
+  const progressPercentage = steps.length > 1 ? (lastDoneIdx / (steps.length - 1)) * 100 : 0;
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500 pb-12 max-w-2xl mx-auto w-full">
@@ -609,9 +674,9 @@ const CitizenView = ({ status = "Routed" }) => {
         <h3 className="text-xl font-black text-slate-900 uppercase tracking-tighter mb-8">Your Case Journey</h3>
         
         {/* Stepper */}
-        <div className="relative flex justify-between items-center px-2 md:px-10 overflow-x-auto pb-6 scrollbar-hide">
+        <div className="relative flex justify-between items-start px-2 md:px-10 overflow-x-auto pb-6 scrollbar-hide">
           <div className="absolute left-10 right-10 top-5 h-1 bg-slate-100 -z-10" />
-          <motion.div initial={{ right: '100%' }} animate={{ right: '50%' }} transition={{ duration: 1, ease: 'easeOut' }} className="absolute left-10 top-5 h-1 bg-teal-500 -z-10" />
+          <motion.div initial={{ width: '0%' }} animate={{ width: `${progressPercentage}%` }} transition={{ duration: 1, ease: 'easeOut' }} className="absolute left-10 top-5 h-1 bg-teal-500 -z-10" />
 
           {steps.map((st, i) => (
             <div key={i} className="flex flex-col items-center gap-3 relative z-10 w-24 flex-shrink-0">
@@ -621,6 +686,7 @@ const CitizenView = ({ status = "Routed" }) => {
               <div className="text-center">
                 <p className={`text-[10px] font-black uppercase tracking-widest leading-tight ${st.done ? 'text-slate-800' : 'text-slate-400'}`}>{st.label}</p>
                 {st.time && <p className="text-[9px] font-bold text-slate-400 mt-1">{st.time}</p>}
+                {st.time && st.actor && <p className="text-[8px] font-bold text-teal-600 mt-1 uppercase tracking-widest">{st.actor}</p>}
               </div>
             </div>
           ))}
@@ -662,8 +728,8 @@ const CitizenView = ({ status = "Routed" }) => {
   );
 };
 
-export default function CaseRoutingSystem({ role = 'admin', caseId, status }: CaseRoutingSystemProps) {
+export default function CaseRoutingSystem({ role = 'admin', caseId, status, statusHistory = [] }: CaseRoutingSystemProps) {
   if (role === 'admin') return <AdminView />;
   if (role === 'investigator') return <InvestigatorView caseId={caseId} />;
-  return <CitizenView status={status} />;
+  return <CitizenView status={status} statusHistory={statusHistory} />;
 }

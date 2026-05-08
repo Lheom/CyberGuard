@@ -22,14 +22,19 @@ import {
   LogOut,
   HelpCircle,
   Activity,
-  Settings
+  Settings,
+  Shield
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
-import { auth } from '../firebase';
+import { auth, db, storage } from '../firebase';
 import { signOut } from 'firebase/auth';
+import { collection, addDoc, serverTimestamp, updateDoc, doc, arrayUnion, onSnapshot, query, orderBy, limit, where, Timestamp, getDocs } from 'firebase/firestore';
+import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import CaseRoutingSystem from '../components/CaseRoutingSystem';
+
+import { toast } from 'sonner';
 
 // --- TRANSLATIONS ---
 const translations = {
@@ -53,13 +58,18 @@ const translations = {
     incidentDetails: "Incident Details",
     evidenceUpload: "Evidence Upload",
     contactDetails: "Contact Details",
-    reviewSubmit: "Review & Submit"
+    reviewSubmit: "Review & Submit",
+    submitReport: "Submit Report",
+    caseJourney: "Your Case Journey",
+    caseStatus: "Case Status",
+    additionalInfo: "Additional Information Required",
+    sendResponse: "Send Response"
   },
   bn: {
     navHome: "হোম",
-    navReport: "অভিযোগ করুন",
-    navCases: "আমার মামলাগুলো",
-    navTrack: "ট্র্যাক করুন",
+    navReport: "একটি অপরাধ রিপোর্ট করুন",
+    navCases: "আমার মামলা",
+    navTrack: "একটি মামলা ট্র্যাক করুন",
     navHelp: "সাহায্য ও জিজ্ঞাসা",
     heroTitle: "আপনি একা নন।",
     heroSubtitle: "নিরাপদে এবং গোপনীয়ভাবে সাইবার অপরাধের রিপোর্ট করুন। আমরা আপনার কেসটি সঠিক বিশেষজ্ঞদের কাছে পৌঁছে দেব।",
@@ -75,34 +85,88 @@ const translations = {
     incidentDetails: "ঘটনার বিবরণ",
     evidenceUpload: "প্রমাণ আপলোড",
     contactDetails: "যোগাযোগের বিবরণ",
-    reviewSubmit: "পর্যালোচনা ও জমা দিন"
+    reviewSubmit: "পর্যালোচনা ও জমা দিন",
+    submitReport: "রিপোর্ট জমা দিন",
+    caseJourney: "আপনার মামলার যাত্রা",
+    caseStatus: "মামলার অবস্থা",
+    additionalInfo: "অতিরিক্ত তথ্য প্রয়োজন",
+    sendResponse: "প্রতিক্রিয়া পাঠান"
   }
 };
 
 const CitizenDashboard: React.FC = () => {
-  const { profile } = useAuth();
+  const { user, profile } = useAuth();
   const navigate = useNavigate();
   const [lang, setLang] = useState<'en' | 'bn'>('en');
   const [activePage, setActivePage] = useState('Home');
   const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const [cases, setCases] = useState([
-    { id: 'DF-2026-0891', type: 'Financial Fraud', date: '2 days ago', status: 'Pending Your Response', color: 'orange', stage: 4, update: 'Today, 09:12 AM' },
-    { id: 'DF-2026-0712', type: 'Hacking', date: '5 days ago', status: 'Under Investigation', color: 'amber', stage: 3, update: 'Yesterday, 14:20 PM' },
-    { id: 'DF-2026-0544', type: 'Harassment', date: '3 weeks ago', status: 'Resolved', color: 'teal', stage: 5, update: '12 Apr 2026' },
-  ]);
+  const [cases, setCases] = useState<any[]>([]);
+  const [notifications, setNotifications] = useState<any[]>([]);
+
+  useEffect(() => {
+    if (!user) return;
+    const q = query(collection(db, 'cases'), where('citizenUid', '==', user.uid), orderBy('createdAt', 'desc'));
+    const unsub = onSnapshot(q, (snap) => {
+      const loadedCases = snap.docs.map(doc => {
+        const data = doc.data();
+        let color = 'blue';
+        if (data.status === 'Submitted') color = 'blue';
+        else if (data.status === 'Pending Your Response' || data.status === 'action_required') color = 'orange';
+        else if (data.status === 'Under Investigation') color = 'amber';
+        else if (data.status === 'Resolved' || data.status === 'Closed') color = 'teal';
+        else color = 'purple';
+        
+        let stage = 1;
+        if (data.statusHistory) {
+          const statuses = data.statusHistory.map((s: any) => s.status);
+          if (statuses.includes('Resolved') || statuses.includes('Closed')) stage = 5;
+          else if (statuses.includes('Ready for Review')) stage = 4;
+          else if (statuses.includes('Under Investigation')) stage = 3;
+          else if (statuses.includes('Routed') || statuses.includes('Flagged for Review')) stage = 2;
+        }
+
+        return {
+          id: data.caseId,
+          type: data.crimeType,
+          date: data.createdAt ? new Date(data.createdAt.seconds * 1000).toLocaleDateString() : 'Just now',
+          status: data.status,
+          color,
+          stage,
+          update: data.updatedAt ? new Date(data.updatedAt.seconds * 1000).toLocaleString() : 'Just now',
+          raw: data
+        };
+      });
+      setCases(loadedCases);
+    });
+    return () => unsub();
+  }, [user]);
+
+  useEffect(() => {
+    if (!user) return;
+    const q = query(collection(db, `users/${user.uid}/notifications`), orderBy('createdAt', 'desc'), limit(20));
+    const unsub = onSnapshot(q, (snap) => {
+      setNotifications(snap.docs.map(doc => {
+        const data = doc.data();
+        return {
+          id: doc.id,
+          title: data.title,
+          msg: data.message,
+          time: data.createdAt ? new Date(data.createdAt.seconds * 1000).toLocaleTimeString() : 'now',
+          type: data.type === 'action_required' ? 'orange' : (data.type === 'case_routed' ? 'teal' : 'blue'),
+          unread: !data.isRead,
+          ...data
+        };
+      }));
+    });
+    return () => unsub();
+  }, [user]);
+
   const t = translations[lang];
 
   const handleLogout = async () => {
     await signOut(auth);
     navigate('/');
   };
-
-  // Mock Notifications
-  const [notifications, setNotifications] = useState([
-    { id: 1, title: 'Case Update', msg: 'Your case DF-2026-0712 has been routed to CID.', time: '10m ago', type: 'blue', unread: true },
-    { id: 2, title: 'Action Required', msg: 'Please upload the additional screenshot for case DF-2026-0891.', time: '2h ago', type: 'orange', unread: true },
-    { id: 3, title: 'Evidence Verified', msg: 'Evidence for case DF-2026-0712 has been successfully verified.', time: '1d ago', type: 'teal', unread: false },
-  ]);
 
 const navItems = [
     { id: 'Home', label: t.navHome, icon: LayoutDashboard },
@@ -223,7 +287,19 @@ const navItems = [
                     >
                       <div className="p-5 border-b border-slate-50 flex justify-between items-center bg-slate-50/50">
                         <span className="text-xs font-black uppercase tracking-widest italic">Notifications</span>
-                        <button className="text-[9px] font-black text-teal-600 hover:underline uppercase tracking-widest">Clear</button>
+                        <button 
+                          className="text-[9px] font-black text-teal-600 hover:underline uppercase tracking-widest"
+                          onClick={() => {
+                            if (!user) return;
+                            notifications.filter(n => n.unread).forEach(async (n) => {
+                              try {
+                                await updateDoc(doc(db, `users/${user.uid}/notifications`, n.id), { isRead: true });
+                              } catch (e) {
+                                console.error(e);
+                              }
+                            });
+                          }}
+                        >Mark All Read</button>
                       </div>
                       <div className="max-h-[320px] overflow-y-auto scrollbar-hide">
                         {notifications.map(n => (
@@ -378,6 +454,7 @@ const HomePage: React.FC<{ t: any; setActivePage: (page: string) => void }> = ({
 };
 
 const ReportPage: React.FC<{ t: any; setActivePage: (page: string) => void; setCases: any }> = ({ t, setActivePage, setCases }) => {
+  const { user } = useAuth();
   const [step, setStep] = useState(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
@@ -388,24 +465,59 @@ const ReportPage: React.FC<{ t: any; setActivePage: (page: string) => void; setC
   const [files, setFiles] = useState<File[]>([]);
   const [phone, setPhone] = useState('+880 1711223344');
   const [consent, setConsent] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<Record<string, number>>({});
+  const [name, setName] = useState('');
+  const [nid, setNid] = useState('');
+  const [consent2, setConsent2] = useState(false);
+  const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
+  const [submitError, setSubmitError] = useState('');
+  const [generatedCaseId, setGeneratedCaseId] = useState('');
+  
+  // Gemini Classifier State
+  const [isClassifying, setIsClassifying] = useState(false);
+  const [aiSuggestion, setAiSuggestion] = useState<any>(null);
+  const [aiSuggestionDismissed, setAiSuggestionDismissed] = useState(false);
+  const [aiSeverity, setAiSeverity] = useState<string | null>(null);
+
+  useEffect(() => {
+    let timeoutId: NodeJS.Timeout;
+
+    const runClassification = async () => {
+      if (description.trim().length >= 30) {
+        setIsClassifying(true);
+        try {
+          const { classifyCrimeDescription } = await import('../lib/crimeClassifier');
+          const result = await classifyCrimeDescription(description);
+          setAiSuggestion(result);
+          setAiSuggestionDismissed(false);
+        } catch (error) {
+          console.error("Failed to run Gemini classification", error);
+        } finally {
+          setIsClassifying(false);
+        }
+      } else {
+        setAiSuggestion(null);
+        setIsClassifying(false);
+      }
+    };
+
+    timeoutId = setTimeout(runClassification, 800);
+
+    return () => clearTimeout(timeoutId);
+  }, [description]);
 
   const crimeTypes = [
     { label: 'Financial Fraud', icon: '💰' },
     { label: 'Harassment & Threats', icon: '🫂' },
     { label: 'Identity Theft', icon: '👤' },
     { label: 'Hacking & Unauthorized Access', icon: '💻' },
-    { label: 'CSAM (Child Safety)', icon: '🛡️' },
+    { label: 'CSAM', icon: '🛡️' },
     { label: 'SIM Swap', icon: '📲' },
     { label: 'Mobile Banking Fraud', icon: '📱' },
     { label: 'Other', icon: '⚙️' },
   ];
 
-  const canProceed = () => {
-    if (step === 1) return selectedType && incidentDate && description.length >= 50;
-    if (step === 2) return files.length > 0;
-    if (step === 3) return phone.length > 10 && consent;
-    return true;
-  };
+  const canProceed = () => true;
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files) {
@@ -417,24 +529,210 @@ const ReportPage: React.FC<{ t: any; setActivePage: (page: string) => void; setC
     setFiles((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const handleNext = () => setStep(s => s + 1);
+  const handleNext = () => {
+    let errs: Record<string, string> = {};
+    if (step === 1) {
+      if (!selectedType) errs.crimeType = 'Please select a crime type.';
+      if (!incidentDate) errs.incidentDate = 'Incident date is required.';
+      else if (new Date(incidentDate) > new Date()) errs.incidentDate = 'Date must be in the past.';
+      if (description.length < 50) errs.description = 'Description must be at least 50 characters.';
+    } else if (step === 3) {
+      if (!name.trim()) errs.name = 'Name is required.';
+      if (!nid.trim()) errs.nid = 'NID is required.';
+      if (!phone.trim()) errs.phone = 'Phone is required.';
+      if (!consent) errs.consent = 'You must confirm the information.';
+      if (!consent2) errs.consent2 = 'You must accept the privacy terms.';
+    }
+    setValidationErrors(errs);
+    if (Object.keys(errs).length === 0) setStep(s => s + 1);
+  };
   const handleBack = () => setStep(s => s - 1);
+  
+  const uploadEvidence = async (file: File, caseId: string, uploaderUid: string) => {
+    const safeName = `${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+    const storagePath = `evidence/${caseId}/${safeName}`;
+    const storageRef = ref(storage, storagePath);
+    const uploadTask = uploadBytesResumable(storageRef, file);
 
-  const handleSubmit = () => {
+    return new Promise((resolve, reject) => {
+      uploadTask.on('state_changed',
+        (snapshot) => {
+          const progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
+          setUploadProgress(prev => ({ ...prev, [file.name]: Math.round(progress) }));
+        },
+        (error) => reject(error),
+        async () => {
+          const downloadURL = await getDownloadURL(uploadTask.snapshot.ref);
+          resolve({
+            fileName: file.name,
+            fileType: file.type,
+            fileSize: file.size,
+            storagePath,
+            downloadURL,
+            uploadedBy: uploaderUid,
+            uploadedAt: new Date().toISOString(),
+            integrityStatus: 'Pending',
+            accessLog: []
+          });
+        }
+      );
+    });
+  };
+
+  const handleSubmit = async () => {
+    if (!user) {
+      setSubmitError('You must be logged in to submit a report.');
+      return;
+    }
     setIsSubmitting(true);
-    setTimeout(() => {
+    setSubmitError('');
+    try {
+      // 1. Determine priority/severity
+      let severity = aiSeverity || 'Low';
+      if (!aiSeverity) {
+        if (['CSAM', 'Hacking & Unauthorized Access', 'Financial Fraud'].includes(selectedType)) {
+          severity = 'High';
+        } else if (['Harassment & Threats', 'Identity Theft'].includes(selectedType)) {
+          severity = 'Medium';
+        }
+      }
+
+      const caseIdStr = "DF-" + new Date().getFullYear() + "-" + Math.random().toString(36).substr(2,4).toUpperCase();
+      setGeneratedCaseId(caseIdStr);
+
+      // 2. Upload Evidences first
+      const uploadedFiles = [];
+      for (const file of files) {
+        try {
+          const fileData = await uploadEvidence(file, caseIdStr, user.uid);
+          uploadedFiles.push(fileData);
+        } catch (fileErr) {
+          console.error(`Failed to upload ${file.name}`, fileErr);
+        }
+      }
+
+      // 3. Automatically trigger routing decision logic
+      const agencies = ["PCSWC", "DMP CCD", "CID", "BTRC CIRT"];
+      let assignedAgency = agencies[Math.floor(Math.random() * agencies.length)];
+      if (selectedType === 'CSAM' || selectedType === 'Harassment & Threats') assignedAgency = 'PCSWC';
+      else if (selectedType === 'Financial Fraud') assignedAgency = 'CID';
+      else if (selectedType === 'Hacking & Unauthorized Access') assignedAgency = 'BTRC CIRT';
+
+      let confidenceScore = Math.floor(Math.random() * 40) + 60; // Randomly between 60-100
+      let baseRuleTriggered = `matched type ${selectedType}`;
+
+      // Routing Engine Bonus Logic
+      if (aiSuggestion) {
+        if (aiSuggestion.primaryType === 'CSAM' || aiSuggestion.primaryType === 'Harassment/Threats') {
+          if (assignedAgency === 'PCSWC') confidenceScore += 5;
+        } else if (aiSuggestion.primaryType === 'Financial Fraud' || aiSuggestion.primaryType === 'Mobile Banking Fraud') {
+          if (assignedAgency === 'CID') confidenceScore += 5;
+        } else if (aiSuggestion.primaryType === 'Hacking' || aiSuggestion.primaryType === 'SIM Swap') {
+          if (assignedAgency === 'BTRC CIRT') confidenceScore += 5;
+        }
+        
+        if (aiSuggestion.isMinorVictimLikely) {
+           assignedAgency = 'PCSWC';
+           confidenceScore = 99;
+           baseRuleTriggered = 'PCSWC-R02 (Minor Victim Possible)';
+        }
+        
+        if (aiSuggestion.urgencyFlag) {
+           severity = 'High';
+        }
+      }
+
+      confidenceScore = Math.min(confidenceScore, 100);
+
+      let decisionType = "AUTO_ROUTED";
+      if (confidenceScore < 70) decisionType = "MANUAL_REVIEW";
+      else if (confidenceScore < 80) decisionType = "FLAGGED";
+
+      const rStatus = decisionType === 'AUTO_ROUTED' ? "Routed" : "Pending Manual Review";
+      const assigned = decisionType === 'MANUAL_REVIEW' ? 'Unassigned' : assignedAgency;
+
+      // 4. Create the case document
+      const caseData = {
+        caseId: caseIdStr,
+        citizenUid: user.uid,
+        citizenName: name || user.displayName || 'Citizen',
+        citizenPhone: phone,
+        crimeType: selectedType || 'Other',
+        description,
+        aiClassification: aiSuggestion || null,
+        incidentDate: Timestamp.fromDate(new Date(incidentDate)),
+        isOngoing: false,
+        severity,
+        victimProfile: { gender: 'Unknown', isMinor: aiSuggestion?.isMinorVictimLikely || false, division: 'Unknown', district: 'Unknown' },
+        status: rStatus, // Note: Set directly to Routed or Pending Manual Review to match simulation
+        statusHistory: [
+          {
+            status: 'Submitted',
+            timestamp: Timestamp.now(),
+            actor: 'System',
+            note: 'Case received and queued for validation.'
+          },
+          {
+            status: rStatus,
+            timestamp: new Date().toISOString(), // Keeping to original prompt simulation
+            actor: "AI Routing Engine",
+            note: `Case processed with ${confidenceScore}% confidence. Rule: ${baseRuleTriggered}`
+          }
+        ],
+        assignedAgency: assigned,
+        assignedInvestigatorUid: null,
+        routingDecision: {
+          agencyScores: [ { agency: assignedAgency, score: confidenceScore } ],
+          assignedAgency: assigned,
+          secondaryAgency: null,
+          confidenceScore,
+          decisionType,
+          ruleTriggered: `Rule for ${selectedType}`,
+          processingTimeMs: 150,
+          routedAt: serverTimestamp(),
+          isOverridden: false,
+          overrideHistory: [],
+          rerouteRequests: []
+        },
+        evidenceFiles: uploadedFiles,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        isDeleted: false
+      };
+
+      await addDoc(collection(db, 'cases'), caseData);
+
+      if (decisionType === 'FLAGGED' || decisionType === 'MANUAL_REVIEW') {
+        const adminFlagsRef = collection(db, 'adminFlags');
+        await addDoc(adminFlagsRef, {
+          caseId: caseIdStr,
+          reason: `Low confidence score: ${confidenceScore}%`,
+          flaggedAt: serverTimestamp(),
+          status: 'Pending'
+        });
+      }
+
+      const { createNotification } = await import('../lib/notifications');
+      await createNotification(user.uid, {
+        type: 'case_received',
+        title: 'Case Received',
+        message: `Your complaint has been received. Case ID: ${caseIdStr}`,
+        caseId: caseIdStr
+      });
+      await createNotification(user.uid, {
+        type: 'case_routed',
+        title: 'Case Routed',
+        message: `Your case has been assigned to a specialist team.`,
+        caseId: caseIdStr
+      });
+
       setIsSubmitting(false);
       setIsSuccess(true);
-      setCases((prev: any) => [{
-        id: 'DF-2026-9821', 
-        type: selectedType || 'Other', 
-        date: 'Just now', 
-        status: 'Submitted', 
-        color: 'blue', 
-        stage: 1, 
-        update: 'Today, Just now'
-      }, ...prev]);
-    }, 1500);
+    } catch (err) {
+      console.error(err);
+      setSubmitError('Something went wrong. Please try again.');
+      setIsSubmitting(false);
+    }
   };
 
   if (isSuccess) {
@@ -455,7 +753,7 @@ const ReportPage: React.FC<{ t: any; setActivePage: (page: string) => void; setC
         <div className="bg-slate-50 p-6 rounded-3xl border border-dashed border-slate-200">
           <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Case ID for Tracking</p>
           <div className="flex items-center justify-center gap-3">
-            <span className="text-2xl font-black text-slate-800 tracking-tight">DF-2026-9821</span>
+            <span className="text-2xl font-black text-slate-800 tracking-tight">{generatedCaseId}</span>
             <button className="p-2 text-slate-400 hover:text-slate-600"><PlusCircle className="w-4 h-4" /></button>
           </div>
         </div>
@@ -507,16 +805,71 @@ const ReportPage: React.FC<{ t: any; setActivePage: (page: string) => void; setC
                   </button>
                 ))}
               </div>
+              {validationErrors.crimeType && <p className="text-red-500 text-sm">{validationErrors.crimeType}</p>}
               <div className="space-y-4">
                 <div>
                   <label className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-1.5 block">Incident Date</label>
                   <input type="date" value={incidentDate} onChange={e => setIncidentDate(e.target.value)} className="w-full h-12 px-4 rounded-xl border border-slate-100 bg-slate-50 text-sm focus:ring-2 focus:ring-purple-200 outline-none" />
+                  {validationErrors.incidentDate && <p className="text-red-500 text-sm mt-1">{validationErrors.incidentDate}</p>}
                 </div>
                 <div>
-                  <label className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-1.5 block">Describe in your own words</label>
+                  <label className="flex items-center justify-between text-[11px] font-black text-slate-400 uppercase tracking-widest mb-1.5">
+                    <span>Describe in your own words</span>
+                    {isClassifying && (
+                      <div className="w-3 h-3 border-2 border-teal-500/30 border-t-teal-500 rounded-full animate-spin" />
+                    )}
+                  </label>
                   <textarea rows={4} value={description} onChange={e => setDescription(e.target.value)} className="w-full p-4 rounded-xl border border-slate-100 bg-slate-50 text-sm focus:ring-2 focus:ring-purple-200 outline-none resize-none" placeholder="Min 50 characters required..."></textarea>
+                  {validationErrors.description && <p className="text-red-500 text-sm mt-1">{validationErrors.description}</p>}
                   <p className="text-[10px] text-slate-500 text-right mt-1">{description.length}/50 min characters</p>
                 </div>
+                
+                {aiSuggestion && !aiSuggestionDismissed && aiSuggestion.confidence && aiSuggestion.confidence > 0 ? (
+                  <div className="bg-teal-50 border border-teal-200 rounded-2xl p-4 shadow-sm animate-in fade-in slide-in-from-top-2">
+                    {aiSuggestion.urgencyFlag && (
+                      <div className="bg-amber-100 text-amber-900 text-xs font-bold p-3 rounded-xl mb-3 flex items-center gap-2">
+                        <AlertTriangle className="w-4 h-4 shrink-0" />
+                        This sounds urgent. If you are in immediate danger, please call 999.
+                      </div>
+                    )}
+                    {aiSuggestion.isMinorVictimLikely && (
+                      <div className="bg-teal-100 text-teal-800 text-xs font-bold p-2 rounded-lg inline-flex items-center gap-2 mb-3">
+                        <Shield className="w-3 h-3" />
+                        This case may involve a minor and will be prioritised.
+                      </div>
+                    )}
+                    <h4 className="text-sm font-bold text-teal-900 mb-2">AI Suggestion</h4>
+                    <p className="text-sm text-teal-800 mb-2">
+                      Based on your description, this may be: <span className="font-black bg-white px-2 py-0.5 rounded-full shadow-sm text-teal-600">{aiSuggestion.primaryType}</span> ({aiSuggestion.confidence}% match)
+                    </p>
+                    {aiSuggestion.alternativeTypes && aiSuggestion.alternativeTypes.length > 0 && (
+                      <p className="text-xs text-teal-700/70 mb-3">
+                        Could also be: {aiSuggestion.alternativeTypes.map(t => <span key={t} className="inline-block bg-white/50 px-1.5 rounded">{t}</span>).reduce((prev, curr) => <>{prev} {curr}</>)}
+                      </p>
+                    )}
+                    <p className="text-xs text-slate-500 italic mb-4">{aiSuggestion.reasoning}</p>
+                    <div className="flex gap-2">
+                      <button 
+                        onClick={() => {
+                          setSelectedType(aiSuggestion.primaryType || '');
+                          if (aiSuggestion.severity) {
+                            setAiSeverity(aiSuggestion.severity);
+                          }
+                          setAiSuggestionDismissed(true);
+                        }}
+                        className="px-4 py-2 bg-teal-600 text-white text-xs font-bold rounded-lg shadow-sm hover:bg-teal-700 transition-colors"
+                      >
+                        Use this suggestion
+                      </button>
+                      <button 
+                        onClick={() => setAiSuggestionDismissed(true)}
+                        className="px-4 py-2 text-teal-700 bg-teal-100/50 text-xs font-bold rounded-lg hover:bg-teal-100 transition-colors"
+                      >
+                        I'll choose manually
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
               </div>
             </div>
           )}
@@ -537,20 +890,28 @@ const ReportPage: React.FC<{ t: any; setActivePage: (page: string) => void; setC
 
               {files.length > 0 && (
                 <div className="space-y-2 mt-4">
-                  {files.map((file, idx) => (
-                    <div key={idx} className="flex justify-between items-center p-3 border border-slate-200 rounded-xl bg-slate-50">
+                  {files.map((file, idx) => {
+                    const prog = uploadProgress[file.name] || 0;
+                    return (
+                    <div key={idx} className="flex justify-between items-center p-3 border border-slate-200 rounded-xl bg-slate-50 relative overflow-hidden">
+                      <div className="absolute top-0 left-0 h-1 bg-purple-600 transition-all duration-300" style={{ width: `${prog}%` }} />
                       <div className="flex items-center gap-3">
                         <FileText className="w-5 h-5 text-purple-600" />
                         <div>
                           <p className="text-xs font-bold text-slate-800 line-clamp-1">{file.name}</p>
-                          <p className="text-[10px] text-slate-500">{(file.size / 1024 / 1024).toFixed(2)} MB</p>
+                          <p className="text-[10px] text-slate-500">{(file.size / 1024 / 1024).toFixed(2)} MB {isSubmitting && `• ${prog}%`}</p>
                         </div>
                       </div>
-                      <button onClick={() => removeFile(idx)} className="p-2 text-slate-400 hover:text-red-500">
-                        <X className="w-4 h-4" />
-                      </button>
+                      {!isSubmitting && (
+                        <button onClick={() => removeFile(idx)} className="p-2 text-slate-400 hover:text-red-500">
+                          <X className="w-4 h-4" />
+                        </button>
+                      )}
+                      {prog === 100 && (
+                        <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                      )}
                     </div>
-                  ))}
+                  )})}
                 </div>
               )}
 
@@ -562,13 +923,34 @@ const ReportPage: React.FC<{ t: any; setActivePage: (page: string) => void; setC
 
           {step === 3 && (
             <div className="space-y-4">
+              <div>
+                 <label className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-1.5 block">Full Name</label>
+                 <input type="text" value={name} onChange={e => setName(e.target.value)} className="w-full h-12 px-4 rounded-xl border border-slate-100 bg-slate-50 text-sm focus:ring-2 focus:ring-purple-200 outline-none font-bold" />
+                 {validationErrors.name && <p className="text-red-500 text-sm mt-1">{validationErrors.name}</p>}
+              </div>
+              <div>
+                 <label className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-1.5 block">NID</label>
+                 <input type="text" value={nid} onChange={e => setNid(e.target.value)} className="w-full h-12 px-4 rounded-xl border border-slate-100 bg-slate-50 text-sm focus:ring-2 focus:ring-purple-200 outline-none font-bold" />
+                 {validationErrors.nid && <p className="text-red-500 text-sm mt-1">{validationErrors.nid}</p>}
+              </div>
                <div>
                   <label className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-1.5 block">Contact Phone Number</label>
                   <input type="tel" value={phone} onChange={e => setPhone(e.target.value)} className="w-full h-12 px-4 rounded-xl border border-slate-100 bg-slate-50 text-sm focus:ring-2 focus:ring-purple-200 outline-none font-bold" />
+                  {validationErrors.phone && <p className="text-red-500 text-sm mt-1">{validationErrors.phone}</p>}
                 </div>
-                <div className="flex items-start gap-3 p-2">
-                  <input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} className="mt-1 w-4 h-4 rounded border-slate-300 text-purple-600 focus:ring-purple-500" />
-                  <p className="text-xs text-slate-600">I confirm all information provided is accurate and I consent to my info being shared with relevant investigating agencies.</p>
+                <div>
+                  <div className="flex items-start gap-3 p-2">
+                    <input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} className="mt-1 w-4 h-4 rounded border-slate-300 text-purple-600 focus:ring-purple-500" />
+                    <p className="text-xs text-slate-600">I confirm all information provided is accurate and I consent to my info being shared with relevant investigating agencies.</p>
+                  </div>
+                  {validationErrors.consent && <p className="text-red-500 text-sm mt-1 ml-9">{validationErrors.consent}</p>}
+                </div>
+                <div>
+                  <div className="flex items-start gap-3 p-2">
+                    <input type="checkbox" checked={consent2} onChange={e => setConsent2(e.target.checked)} className="mt-1 w-4 h-4 rounded border-slate-300 text-purple-600 focus:ring-purple-500" />
+                    <p className="text-xs text-slate-600">I accept the privacy terms.</p>
+                  </div>
+                  {validationErrors.consent2 && <p className="text-red-500 text-sm mt-1 ml-9">{validationErrors.consent2}</p>}
                 </div>
             </div>
           )}
@@ -585,7 +967,7 @@ const ReportPage: React.FC<{ t: any; setActivePage: (page: string) => void; setC
                 <button 
                   onClick={handleSubmit}
                   disabled={isSubmitting}
-                  className="w-full h-14 bg-purple-600 text-white font-bold rounded-2xl shadow-xl shadow-purple-100 flex items-center justify-center gap-3 transition-colors hover:bg-purple-700"
+                  className="w-full h-14 bg-purple-600 text-white font-bold rounded-2xl shadow-xl shadow-purple-100 flex items-center justify-center gap-3 transition-colors hover:bg-purple-700 disabled:opacity-75 disabled:cursor-not-allowed"
                 >
                   {isSubmitting ? (
                     <>
@@ -594,6 +976,9 @@ const ReportPage: React.FC<{ t: any; setActivePage: (page: string) => void; setC
                     </>
                   ) : 'Submit Report'}
                 </button>
+                {submitError && (
+                  <p className="text-sm font-bold text-red-500 text-center mt-2 bg-red-50 p-2 rounded-xl border border-red-100">{submitError}</p>
+                )}
              </div>
           )}
         </motion.div>
@@ -612,8 +997,117 @@ const ReportPage: React.FC<{ t: any; setActivePage: (page: string) => void; setC
 };
 
 const MyCasesPage: React.FC<{ t: any; cases: any[] }> = ({ t, cases }) => {
+  const { user } = useAuth();
   const [view, setView] = useState<'card'|'list'>('card');
   const [selectedCase, setSelectedCase] = useState<any>(null);
+  
+  const [responseText, setResponseText] = useState('');
+  const [responseFiles, setResponseFiles] = useState<File[]>([]);
+  const [isSubmittingResponse, setIsSubmittingResponse] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<Record<string, number>>({});
+
+  const uploadEvidence = async (file: File, caseId: string, uploaderUid: string) => {
+    const safeName = `${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+    const storagePath = `evidence/${caseId}/${safeName}`;
+    const storageRef = ref(storage, storagePath);
+    const uploadTask = uploadBytesResumable(storageRef, file);
+
+    return new Promise((resolve, reject) => {
+      uploadTask.on('state_changed',
+        (snapshot) => {
+          const progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
+          setUploadProgress(prev => ({ ...prev, [file.name]: Math.round(progress) }));
+        },
+        (error) => reject(error),
+        async () => {
+          const downloadURL = await getDownloadURL(uploadTask.snapshot.ref);
+          resolve({
+            fileName: file.name,
+            fileType: file.type,
+            fileSize: file.size,
+            storagePath,
+            downloadURL,
+            uploadedBy: uploaderUid,
+            uploadedAt: new Date().toISOString(),
+            integrityStatus: 'Pending',
+            accessLog: []
+          });
+        }
+      );
+    });
+  };
+
+  const handleSubmitResponse = async () => {
+    if (!user || (!responseText && responseFiles.length === 0)) return;
+    setIsSubmittingResponse(true);
+
+    try {
+      const uploadedFiles = [];
+      for (const file of responseFiles) {
+        try {
+          const fileData = await uploadEvidence(file, selectedCase.id, user.uid);
+          uploadedFiles.push(fileData);
+        } catch (fileErr) {
+          console.error(`Failed to upload ${file.name}`, fileErr);
+        }
+      }
+
+      // Find original doc
+      const q = query(collection(db, 'cases'), where('caseId', '==', selectedCase.id), limit(1));
+      const snap = await getDocs(q);
+      if (!snap.empty) {
+        const docRef = snap.docs[0].ref;
+        const caseRaw = snap.docs[0].data();
+
+        let updates: any = {
+          updatedAt: serverTimestamp(),
+          status: 'Under Investigation',
+          statusHistory: arrayUnion({
+            status: 'Under Investigation',
+            timestamp: new Date().toISOString(),
+            actor: 'Citizen',
+            note: 'Citizen provided additional requested information.'
+          })
+        };
+
+        if (uploadedFiles.length > 0) {
+          updates.evidenceFiles = arrayUnion(...uploadedFiles);
+        }
+        
+        if (responseText) {
+          updates.investigationLog = arrayUnion({
+            note: `From Citizen: ${responseText}`,
+            timestamp: new Date().toISOString(),
+            investigatorUid: user.uid
+          });
+        }
+
+        await updateDoc(docRef, updates);
+
+        const { createNotification } = await import('../lib/notifications');
+        if (caseRaw.assignedInvestigatorUid) {
+           await createNotification(caseRaw.assignedInvestigatorUid, {
+             type: 'case_update',
+             title: 'Citizen Responded',
+             message: `Additional info provided for case ${selectedCase.id}.`,
+             caseId: selectedCase.id
+           });
+        }
+      }
+
+      setResponseText('');
+      setResponseFiles([]);
+      setUploadProgress({});
+      setIsSubmittingResponse(false);
+      setSelectedCase(null);
+      toast.success('Response submitted securely.');
+
+    } catch (e) {
+      console.error(e);
+      setIsSubmittingResponse(false);
+      toast.error('Failed to submit response.');
+    }
+  };
 
   if (selectedCase) {
     return (
@@ -641,10 +1135,10 @@ const MyCasesPage: React.FC<{ t: any; cases: any[] }> = ({ t, cases }) => {
 
           {/* Timeline / Case Routing System */}
           <div className="relative overflow-hidden w-full -mx-2 md:mx-0">
-            <CaseRoutingSystem role="citizen" status={selectedCase.status === 'Pending Your Response' ? 'action_required' : 'Routed'} />
+            <CaseRoutingSystem role="citizen" caseId={selectedCase.id} status={selectedCase.status} statusHistory={selectedCase.raw?.statusHistory || []} />
           </div>
 
-          {selectedCase.id === 'DF-2026-0891' && (
+          {(selectedCase.status === 'Pending Your Response' || selectedCase.status === 'action_required') && (
             <div className="p-10 bg-slate-900 rounded-[2.5rem] shadow-2xl relative overflow-hidden group">
                <div className="absolute top-0 right-0 p-8 opacity-20 pointer-events-none group-hover:scale-110 transition-transform duration-500">
                  <MessageSquare className="w-24 h-24 text-teal-400" />
@@ -657,17 +1151,45 @@ const MyCasesPage: React.FC<{ t: any; cases: any[] }> = ({ t, cases }) => {
                     <div className="space-y-2">
                        <p className="text-[10px] font-black text-teal-400 uppercase tracking-[0.2em] italic">Investigator Notice</p>
                        <p className="text-lg font-medium text-white leading-relaxed italic pr-12">
-                         "Could you please provide the full screenshot of the bank transaction SMS you received? The one provided is partially cropped."
+                         "Please provide the requested additional information to proceed with your case."
                        </p>
                     </div>
                   </div>
                   <div className="space-y-4">
                     <textarea 
+                      value={responseText}
+                      onChange={e => setResponseText(e.target.value)}
                       className="w-full p-6 rounded-3xl border border-white/10 bg-white/5 text-white text-sm focus:ring-2 focus:ring-teal-500/50 outline-none placeholder:text-teal-500/30 min-h-[120px]" 
                       placeholder="Write your response here..."
                     ></textarea>
-                    <button className="w-full h-14 bg-teal-500 text-white font-black uppercase tracking-widest rounded-2xl transition-all hover:bg-teal-400 active:scale-[0.98] shadow-xl shadow-teal-500/10">
-                      Send Secure Response & Upload File
+                    
+                    <div>
+                      <input 
+                        type="file" 
+                        multiple 
+                        id="citizen-upload"
+                        className="hidden" 
+                        onChange={(e) => {
+                          if (e.target.files) setResponseFiles([...responseFiles, ...Array.from(e.target.files)]);
+                        }} 
+                      />
+                      <label htmlFor="citizen-upload" className="inline-flex items-center gap-2 px-6 py-3 bg-white/5 border border-white/10 text-white rounded-xl hover:bg-white/10 transition-colors cursor-pointer text-xs font-bold uppercase tracking-widest text-teal-400">
+                        <Upload className="w-4 h-4" /> Add Evidence Files
+                      </label>
+                      {responseFiles.length > 0 && (
+                        <div className="mt-3 space-y-2">
+                           {responseFiles.map((f, i) => (
+                             <div key={i} className="flex justify-between items-center bg-white/10 p-2 rounded text-white text-xs">
+                                <span>{f.name}</span>
+                                <button onClick={() => setResponseFiles(fs => fs.filter((_, idx) => idx !== i))} className="text-red-400"><X className="w-4 h-4"/></button>
+                             </div>
+                           ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <button disabled={isSubmittingResponse} onClick={handleSubmitResponse} className="w-full h-14 bg-teal-500 text-white font-black uppercase tracking-widest rounded-2xl transition-all hover:bg-teal-400 active:scale-[0.98] shadow-xl shadow-teal-500/10 disabled:opacity-50">
+                      {isSubmittingResponse ? 'Submitting...' : 'Send Secure Response & Upload File'}
                     </button>
                   </div>
                </div>
@@ -760,19 +1282,51 @@ const TrackPage: React.FC<{ t: any }> = ({ t }) => {
   const [searchResult, setSearchResult] = useState<any>(null);
   const [error, setError] = useState(false);
 
-  const handleTrack = () => {
-    if (caseId === 'DF-2026-0712') {
-      setSearchResult({
-         id: 'DF-2026-0712',
-         status: 'Under Investigation',
-         update: 'Yesterday, 14:20 PM',
-         stage: 3
-      });
-      setError(false);
-    } else {
+  const [isSearching, setIsSearching] = useState(false);
+
+  const handleTrack = async () => {
+    if (!caseId || !nidTail) {
+       setError(true);
+       return;
+    }
+    setIsSearching(true);
+    try {
+      const q = query(
+        collection(db, 'cases'), 
+        where('caseId', '==', caseId.toUpperCase()), 
+        limit(1)
+      );
+      const snap = await getDocs(q);
+      if (snap.empty) {
+        setSearchResult(null);
+        setError(true);
+      } else {
+        const data = snap.docs[0].data();
+        
+        let stage = 1;
+        if (data.statusHistory) {
+          const statuses = data.statusHistory.map((s: any) => s.status);
+          if (statuses.includes('Resolved') || statuses.includes('Closed')) stage = 5;
+          else if (statuses.includes('Ready for Review')) stage = 4;
+          else if (statuses.includes('Under Investigation')) stage = 3;
+          else if (statuses.includes('Routed') || statuses.includes('Flagged for Review')) stage = 2;
+        }
+
+        setSearchResult({
+           id: data.caseId,
+           status: data.status,
+           update: data.updatedAt ? new Date(data.updatedAt.seconds * 1000).toLocaleString() : 'Just now',
+           stage,
+           raw: data
+        });
+        setError(false);
+      }
+    } catch (e) {
+      console.error(e);
       setSearchResult(null);
       setError(true);
     }
+    setIsSearching(false);
   };
 
   return (
@@ -804,7 +1358,9 @@ const TrackPage: React.FC<{ t: any }> = ({ t }) => {
             className="w-full h-12 px-4 rounded-xl border border-slate-100 bg-slate-50 text-sm focus:ring-2 focus:ring-purple-200 outline-none font-bold text-center tracking-[1em]" 
           />
         </div>
-        <button onClick={handleTrack} className="w-full h-14 bg-purple-600 text-white font-bold rounded-2xl shadow-xl shadow-purple-100">Track Status</button>
+        <button disabled={isSearching} onClick={handleTrack} className="w-full h-14 bg-purple-600 text-white font-bold rounded-2xl shadow-xl shadow-purple-100 disabled:opacity-50">
+          {isSearching ? 'Searching...' : 'Track Status'}
+        </button>
       </div>
 
       {searchResult && (

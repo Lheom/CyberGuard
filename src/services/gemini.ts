@@ -1,6 +1,12 @@
 import { GoogleGenAI } from "@google/genai";
 
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || '' });
+const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
+
+if (!apiKey) {
+  console.error('Missing VITE_GEMINI_API_KEY environment variable.');
+}
+
+const ai = new GoogleGenAI({ apiKey: apiKey ?? '' });
 
 export const analyzeCase = async (description: string) => {
   try {

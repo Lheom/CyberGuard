@@ -165,6 +165,32 @@ const CaseDetails: React.FC = () => {
         }
       }
 
+      // NOFICATIONS 
+      try {
+        const { createNotification } = await import('../lib/notifications');
+        const citizenUid = (caseData as any).citizenUid || caseData.reporterUid;
+        
+        if (citizenUid) {
+          await createNotification(citizenUid, {
+            type: 'case_update',
+            title: 'Case Status Updated',
+            message: `Your case status has been updated to: ${newStatus}`,
+            caseId: caseData.id
+          });
+        }
+
+        if (newStatus === 'assigned' && profile.uid) {
+          await createNotification(profile.uid, {
+            type: 'case_assigned',
+            title: 'Case Assigned',
+            message: `Case ${caseData.id} has been assigned to you.`,
+            caseId: caseData.id
+          });
+        }
+      } catch (err) {
+        console.error("Notification error:", err);
+      }
+
       toast.success(`Status updated to ${newStatus}`);
     } catch (error) {
       console.error("Error updating status:", error);

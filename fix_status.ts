@@ -1,0 +1,7 @@
+import fs from 'fs';
+let file = fs.readFileSync('src/pages/InvestigatorDashboard.tsx', 'utf8');
+file = file.replace(
+  '<select className="appearance-none text-[10px] font-black text-teal-700 bg-teal-50 border border-teal-100 rounded-2xl pl-6 pr-10 h-12 cursor-pointer outline-none uppercase tracking-widest shadow-sm hover:bg-teal-100 transition-all">\\n                   <option>Processing Case</option>\\n                   <option>Evidence Pending</option>\\n                   <option>Internal Review</option>\\n                   <option>Escalated Auth</option>\\n                 </select>',
+  '<select \\n                   className="appearance-none text-[10px] font-black text-teal-700 bg-teal-50 border border-teal-100 rounded-2xl pl-6 pr-10 h-12 cursor-pointer outline-none uppercase tracking-widest shadow-sm hover:bg-teal-100 transition-all"\\n                   value={activeCase.status}\\n                   onChange={(e) => {\\n                     setCases(cases.map((c: any) => c.id === activeCase.id ? { ...c, status: e.target.value } : c));\\n                     showToast(`Status updated to ${e.target.value}`);\\n                   }}\\n                 >\\n                   <option value="new">Processing Case</option>\\n                   <option value="pending">Evidence Pending</option>\\n                   <option value="investigating">Internal Review</option>\\n                   <option value="escalated">Escalated Auth</option>\\n                 </select>'
+);
+fs.writeFileSync('src/pages/InvestigatorDashboard.tsx', file);

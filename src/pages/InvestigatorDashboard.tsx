@@ -3,11 +3,12 @@ import {
   Bell, Search, Briefcase, LayoutDashboard, Shield, Clock, Users, Activity, 
   LogOut, ChevronRight, ShieldAlert, FileText, MessageSquare, CheckCircle2, 
   AlertCircle, Download, Share2, TrendingUp, Award, Eye, Plus, Send, 
-  MoreVertical, Check, Filter, Zap, Info, FileSearch, ExternalLink, Lock, Unlock, Hash, ShieldCheck, Quote, ChevronDown, User, Globe, Settings
+  MoreVertical, Check, Filter, Zap, Info, FileSearch, ExternalLink, Lock, Unlock, Hash, ShieldCheck, Quote, ChevronDown, User, Globe, Settings, X
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
-import { auth } from '../firebase';
+import { auth, db } from '../firebase';
+import { collection, onSnapshot, query, where, orderBy, doc, updateDoc, arrayUnion, addDoc } from 'firebase/firestore';
 import { signOut } from 'firebase/auth';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -51,8 +52,32 @@ const GlobalToast = ({ message, onClear }: { message: string; onClear: () => voi
 const InvestigatorDashboard = () => {
   const [activeTab, setActiveTab] = useState('My Cases');
   const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
-  const [cases, setCases] = useState(INITIAL_CASES);
+  const [cases, setCases] = useState<any[]>(INITIAL_CASES);
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!auth.currentUser) return;
+    const q = query(collection(db, 'cases'), where('assignedInvestigatorUid', '==', auth.currentUser.uid));
+    const unsub = onSnapshot(q, snap => {
+      const arr: any[] = [];
+      snap.forEach(doc => {
+        const data = doc.data();
+        arr.push({
+          rawId: doc.id,
+          id: doc.id.substring(0, 12),
+          type: data.crimeType || 'Unknown',
+          complainant: data.complainantsNidName || 'Unknown',
+          days: data.createdAt ? Math.floor((Date.now() - data.createdAt.seconds * 1000)/(1000*60*60*24)) : 0,
+          priority: data.priority || 'Medium',
+          status: data.status || 'Pending',
+          description: data.details || 'No description provided.',
+          raw: data,
+        });
+      });
+      setCases(arr.length ? arr : INITIAL_CASES);
+    });
+    return () => unsub();
+  }, []);
 
   const showToast = (msg: string) => toast.success(msg);
 
@@ -196,19 +221,38 @@ const InvestigatorDashboard = () => {
 
 const MyCasesView = ({ cases, setCases, onOpenCase, showToast }: any) => {
   const columns = [
-    { id: 'new', label: 'New Queued', color: 'bg-blue-600' },
-    { id: 'investigating', label: 'Processing', color: 'bg-teal-600' },
-    { id: 'pending', label: 'Awaiting Info', color: 'bg-orange-600' },
-    { id: 'escalated', label: 'Priority Escalation', color: 'bg-red-600' },
+    { id: 'Pending', label: 'New Queued', color: 'bg-blue-600' },
+    { id: 'Under Investigation', label: 'Processing', color: 'bg-teal-600' },
+    { id: 'action_required', label: 'Awaiting Info', color: 'bg-orange-600' },
+    { id: 'Escalated', label: 'Priority Escalation', color: 'bg-red-600' },
   ];
 
   const handleDragStart = (e: any, caseId: string) => e.dataTransfer.setData('caseId', caseId);
 
-  const handleDrop = (e: any, status: string) => {
+  const handleDrop = async (e: any, newStatus: string) => {
     e.preventDefault();
     const caseId = e.dataTransfer.getData('caseId');
-    setCases((prev: any) => prev.map((c: any) => c.id === caseId ? { ...c, status } : c));
-    showToast(`Status change recorded: ${caseId}`);
+    const caseObj = cases.find((c: any) => c.id === caseId || c.rawId === caseId);
+    if (!caseObj || !caseObj.rawId) {
+       showToast(`Mock case changed to ${newStatus}`);
+       setCases((prev: any) => prev.map((c: any) => (c.id === caseId || c.rawId === caseId) ? { ...c, status: newStatus } : c));
+       return;
+    }
+
+    try {
+      await updateDoc(doc(db, 'cases', caseObj.rawId), {
+         status: newStatus,
+         statusHistory: arrayUnion({
+            status: newStatus,
+            timestamp: new Date().toISOString(),
+            actor: 'Investigator (Kanban)',
+            note: 'Status updated via Kanban board'
+         })
+      });
+      showToast(`Status updated to ${newStatus}`);
+    } catch (err) {
+      toast.error('Failed to update status');
+    }
   };
 
   return (
@@ -309,8 +353,27 @@ const CaseWorkbenchView = ({ cases, setCases, selectedId, setSelectedId, showToa
   const [activeWorkTab, setActiveWorkTab] = useState('Overview');
   const activeCase = cases.find((c: any) => c.id === (selectedId || cases[0]?.id)) || cases[0];
 
+  const [lightboxEv, setLightboxEv] = useState<any>(null);
+
   return (
-    <div className="flex gap-10 h-full overflow-hidden pb-12">
+    <div className="flex gap-10 h-full overflow-hidden pb-12 relative">
+      <AnimatePresence>
+        {lightboxEv && (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[100] bg-black/90 backdrop-blur-md flex items-center justify-center p-8">
+            <button onClick={() => setLightboxEv(null)} className="absolute top-8 right-8 text-white/50 hover:text-white p-2 bg-white/10 rounded-full transition-colors z-50">
+              <X className="w-6 h-6" />
+            </button>
+            <motion.div initial={{ scale: 0.9, y: 20 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.9, y: 20 }} className="max-w-5xl w-full max-h-full flex flex-col items-center">
+               <img src={lightboxEv.downloadURL} alt={lightboxEv.fileName} className="max-w-full max-h-[80vh] object-contain rounded-xl shadow-2xl" />
+               <div className="mt-6 text-center text-white">
+                 <p className="font-bold text-lg mb-1">{lightboxEv.fileName}</p>
+                 <p className="text-white/50 text-sm font-mono">{lightboxEv.id || lightboxEv.storagePath}</p>
+               </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       <div className="w-[340px] bg-white rounded-[3rem] shadow-sm border border-slate-100 flex flex-col overflow-hidden flex-shrink-0">
         <div className="p-8 border-b border-slate-50 flex items-center justify-between bg-slate-50/50">
            <h3 className="text-[10px] font-black text-slate-800 uppercase tracking-[0.2em] italic">Work Queue</h3>
@@ -362,11 +425,58 @@ const CaseWorkbenchView = ({ cases, setCases, selectedId, setSelectedId, showToa
            </div>
            <div className="flex items-center gap-4">
               <div className="relative">
-                <select className="appearance-none text-[10px] font-black text-teal-700 bg-teal-50 border border-teal-100 rounded-2xl pl-6 pr-10 h-12 cursor-pointer outline-none uppercase tracking-widest shadow-sm hover:bg-teal-100 transition-all">
-                  <option>Processing Case</option>
-                  <option>Evidence Pending</option>
-                  <option>Internal Review</option>
-                  <option>Escalated Auth</option>
+                <select 
+                   value={activeCase.status}
+                    onChange={async (e) => {
+                      if (!activeCase.rawId) {
+                         toast.error('Mock case cannot be updated.');
+                         return;
+                      }
+                      try {
+                        const newStatus = e.target.value;
+                        await updateDoc(doc(db, 'cases', activeCase.rawId), {
+                           status: newStatus,
+                           statusHistory: arrayUnion({
+                              status: newStatus,
+                              timestamp: new Date().toISOString(),
+                              actor: 'Investigator',
+                              note: 'Status updated by investigator'
+                           })
+                        });
+                        
+                        const { createNotification } = await import('../lib/notifications');
+                        const citizenUid = activeCase.raw?.citizenUid;
+                        
+                        if (citizenUid) {
+                          if (newStatus === 'action_required' || newStatus === 'Pending Your Response') {
+                            await createNotification(citizenUid, {
+                              type: 'action_required',
+                              title: 'Action Required',
+                              message: 'Your case officer needs additional information from you.',
+                              caseId: activeCase.id
+                            });
+                          } else {
+                            await createNotification(citizenUid, {
+                              type: 'case_update',
+                              title: 'Case Status Update',
+                              message: `Your case status has been updated: ${newStatus}`,
+                              caseId: activeCase.id
+                            });
+                          }
+                        }
+                        
+                        toast.success(`Status updated to ${newStatus}`);
+                      } catch (err) {
+                         toast.error('Failed to update status');
+                      }
+                   }}
+                   className="appearance-none text-[10px] font-black text-teal-700 bg-teal-50 border border-teal-100 rounded-2xl pl-6 pr-10 h-12 cursor-pointer outline-none uppercase tracking-widest shadow-sm hover:bg-teal-100 transition-all">
+                  <option value="Under Investigation">Processing Case (UI)</option>
+                  <option value="action_required">Evidence Pending</option>
+                  <option value="Internal Review">Internal Review</option>
+                  <option value="Escalated">Escalated Auth</option>
+                  <option value="Resolved">Resolved</option>
+                  <option value={activeCase.status} className="hidden">{activeCase.status}</option>
                 </select>
                 <ChevronDown className="w-4 h-4 absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-teal-500" />
               </div>
@@ -377,7 +487,7 @@ const CaseWorkbenchView = ({ cases, setCases, selectedId, setSelectedId, showToa
         </div>
 
         <div className="flex px-10 border-b border-slate-50 bg-white/50 overflow-x-auto scrollbar-hide">
-           {['Overview', 'Routing & Assignment', 'Evidence', 'Log', 'Reporting'].map(btn => (
+           {['Overview', 'Routing & Assignment', 'Evidence', 'Notes', 'Timeline', 'Report'].map(btn => (
               <button 
                 key={btn}
                 onClick={() => setActiveWorkTab(btn)}
@@ -440,29 +550,64 @@ const CaseWorkbenchView = ({ cases, setCases, selectedId, setSelectedId, showToa
               {activeWorkTab === 'Evidence' && (
                 <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} className="space-y-6">
                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                      {EVIDENCE_LIST.filter(e => e.caseId === activeCase.id).map((ev, i) => (
-                        <div key={i} className="bg-white p-6 rounded-[2.5rem] border border-slate-100 shadow-sm relative group hover:border-teal-200 transition-all">
-                           <div className="flex items-center gap-6 mb-6">
-                              <div className="w-14 h-14 rounded-3xl bg-slate-50 flex items-center justify-center text-slate-400">
-                                 <FileSearch className={`w-7 h-7 ${ev.type === 'image' ? 'text-blue-500' : 'text-orange-500'}`} />
-                              </div>
-                              <div>
-                                 <h6 className="text-sm font-black text-slate-800 mb-1">{ev.filename}</h6>
-                                 <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{ev.size} • {ev.type}</p>
-                              </div>
-                           </div>
-                           <div className="bg-slate-50/50 p-5 rounded-2xl space-y-3 text-[10px] font-mono select-all">
-                              <div className="flex items-center justify-between font-sans">
-                                 <span className="font-black text-slate-400 uppercase tracking-widest italic">SHA-256 HASH</span>
-                                 <span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded-full font-black uppercase">Verified</span>
-                              </div>
-                              <p className="text-slate-500 break-all bg-white border border-slate-100 p-2 rounded-lg">{ev.hash}</p>
-                           </div>
-                           <button onClick={() => showToast(`Access logged: ${ev.filename}`)} className="mt-6 w-full h-11 bg-teal-600 text-white text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-teal-700 transition-all flex items-center justify-center gap-2">
-                               <Eye className="w-4 h-4" /> View
-                           </button>
+                      {activeCase.raw?.evidenceFiles && activeCase.raw.evidenceFiles.length > 0 ? (
+                        activeCase.raw.evidenceFiles.map((ev: any, i: number) => (
+                          <div key={i} className="bg-white p-6 rounded-[2.5rem] border border-slate-100 shadow-sm relative group hover:border-teal-200 transition-all">
+                             <div className="flex items-center gap-6 mb-6">
+                                <div className="w-14 h-14 rounded-3xl bg-slate-50 flex items-center justify-center text-slate-400">
+                                   <FileSearch className={`w-7 h-7 ${(ev.fileType || '').startsWith('image') ? 'text-blue-500' : 'text-orange-500'}`} />
+                                </div>
+                                <div>
+                                   <h6 className="text-sm font-black text-slate-800 mb-1 line-clamp-1">{ev.fileName}</h6>
+                                   <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                                     {ev.fileSize ? (ev.fileSize / 1024 / 1024).toFixed(2) + ' MB' : 'Unknown'} • {ev.fileType || 'File'}
+                                   </p>
+                                </div>
+                             </div>
+                             <div className="bg-slate-50/50 p-5 rounded-2xl space-y-3 text-[10px] font-mono select-all">
+                                <div className="flex items-center justify-between font-sans">
+                                   <span className="font-black text-slate-400 uppercase tracking-widest italic">SHA-256 HASH</span>
+                                   <span className={`px-2 py-0.5 rounded-full font-black uppercase ${ev.integrityStatus === 'Verified' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>{ev.integrityStatus || 'Pending'}</span>
+                                </div>
+                                <p className="text-slate-500 break-all bg-white border border-slate-100 p-2 rounded-lg">{ev.hash || 'hash_pending...'}</p>
+                             </div>
+                             <button 
+                               onClick={async () => {
+                                 if ((ev.fileType || '').startsWith('image')) {
+                                   setLightboxEv(ev);
+                                 } else {
+                                   window.open(ev.downloadURL, '_blank');
+                                 }
+
+                                 showToast(`Access logged: ${ev.fileName}`);
+                                 
+                                 // Log access
+                                 try {
+                                   const newEvs = [...activeCase.raw.evidenceFiles];
+                                   const currentAccessLog = newEvs[i].accessLog || [];
+                                   newEvs[i] = {
+                                     ...newEvs[i],
+                                     accessLog: [...currentAccessLog, {
+                                       accessor: auth.currentUser?.uid || 'Unknown',
+                                       timestamp: new Date().toISOString()
+                                     }]
+                                   };
+                                   await updateDoc(doc(db, 'cases', activeCase.rawId), { evidenceFiles: newEvs });
+                                 } catch (err) {
+                                   console.error('Failed to log access', err);
+                                 }
+                               }} 
+                               className="mt-6 w-full h-11 bg-teal-600 text-white text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-teal-700 transition-all flex items-center justify-center gap-2"
+                             >
+                                 <Eye className="w-4 h-4" /> View
+                             </button>
+                          </div>
+                        ))
+                      ) : (
+                        <div className="col-span-full py-12 text-center text-slate-400 font-bold text-sm">
+                          No evidence files found.
                         </div>
-                      ))}
+                      )}
                    </div>
                 </motion.div>
               )}
@@ -494,6 +639,97 @@ const CaseWorkbenchView = ({ cases, setCases, selectedId, setSelectedId, showToa
                       ))}
                    </div>
                 </div>
+              )}
+
+              {activeWorkTab === 'Notes' && (
+                <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} className="flex flex-col h-full space-y-6">
+                  <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-2 mb-4">
+                     <FileText className="w-4 h-4 text-teal-500" /> Internal Investigation Notes
+                  </h4>
+                  
+                  {activeCase.raw?.investigationLog && activeCase.raw.investigationLog.length > 0 && (
+                    <div className="space-y-3 mb-4 max-h-[300px] overflow-y-auto pr-2">
+                       {activeCase.raw.investigationLog.map((log: any, idx: number) => (
+                         <div key={idx} className="bg-slate-50 p-4 rounded-xl border border-slate-100">
+                           <p className="text-sm font-medium text-slate-800 whitespace-pre-wrap">{log.note}</p>
+                           <div className="flex items-center gap-2 mt-2 text-[10px] text-slate-400">
+                             <span>{log.timestamp?.seconds ? new Date(log.timestamp.seconds * 1000).toLocaleString() : 'Just now'}</span>
+                             <span>•</span>
+                             <span>{log.investigatorUid === auth.currentUser?.uid ? 'You' : log.investigatorUid}</span>
+                           </div>
+                         </div>
+                       ))}
+                    </div>
+                  )}
+
+                  <div className="flex-1 min-h-[150px]">
+                    <textarea 
+                      id="internal-notes-textarea"
+                      className="w-full h-full p-8 bg-slate-50 border border-slate-200 rounded-[2rem] text-sm md:text-base leading-relaxed text-slate-800 font-medium outline-none focus:ring-4 focus:ring-teal-100 transition-all resize-none shadow-inner"
+                      placeholder="Add a new investigation note..."
+                    />
+                  </div>
+                  <div className="flex justify-end gap-4 shrink-0">
+                    <button 
+                      onClick={async () => {
+                         const textarea = document.getElementById('internal-notes-textarea') as HTMLTextAreaElement;
+                         const val = textarea.value.trim();
+                         if (!val) return;
+                         if (!activeCase.rawId) return toast.error('Mock case, cannot save.');
+                         try {
+                           const { serverTimestamp } = await import('firebase/firestore');
+                           await updateDoc(doc(db, 'cases', activeCase.rawId), { 
+                             investigationLog: arrayUnion({
+                               note: val,
+                               timestamp: serverTimestamp(),
+                               investigatorUid: auth.currentUser?.uid || 'Unknown'
+                             }) 
+                           });
+                           textarea.value = '';
+                           toast.success('Investigation note added.');
+                         } catch (e) {
+                           toast.error('Failed to save notes');
+                         }
+                      }}
+                      className="px-8 py-4 bg-slate-900 text-white text-[10px] font-black uppercase tracking-[0.2em] rounded-2xl hover:bg-slate-800 transition-all shadow-xl shadow-slate-200"
+                    >
+                      Add Note
+                    </button>
+                  </div>
+                </motion.div>
+              )}
+
+              {activeWorkTab === 'Report' && (
+                <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} className="flex flex-col h-full items-center justify-center p-10 text-center space-y-8">
+                  <div className="w-24 h-24 bg-teal-50 rounded-full flex items-center justify-center text-teal-600 mb-4 animate-bounce-slow">
+                    <CheckCircle2 className="w-12 h-12" />
+                  </div>
+                  <div>
+                    <h3 className="text-2xl font-black text-slate-800 uppercase tracking-tighter mb-2">Final Case Report</h3>
+                    <p className="text-sm font-medium text-slate-500 max-w-md mx-auto italic">Generates a cryptographically signed PDF containing all case evidence, timeline events, and internal notes.</p>
+                  </div>
+                  <button 
+                    onClick={async () => {
+                       toast.success('Queuing report for compilation...');
+                       if (!activeCase.rawId) return toast.error('Mock case, cannot generate report.');
+                       try {
+                         const { serverTimestamp } = await import('firebase/firestore');
+                         await addDoc(collection(db, 'pendingReports'), {
+                           caseId: activeCase.rawId,
+                           investigatorUid: auth.currentUser?.uid || 'Unknown',
+                           timestamp: serverTimestamp(),
+                           status: 'queued'
+                         });
+                         toast.success('Report generation requested successfully.');
+                       } catch (e) {
+                         toast.error('Failed to request report.');
+                       }
+                    }}
+                    className="px-10 py-5 bg-teal-600 text-white rounded-2xl shadow-xl shadow-teal-200 flex items-center gap-4 text-sm font-black uppercase tracking-widest hover:bg-teal-700 hover:scale-[1.02] transition-all"
+                  >
+                    <Download className="w-5 h-5" /> Compile & Download
+                  </button>
+                </motion.div>
               )}
            </AnimatePresence>
         </div>
@@ -574,10 +810,60 @@ const ActivityLogView = () => (
   </div>
 );
 
-const CollaborationView = () => (
+const CollaborationView = () => {
+  const [showCollabModal, setShowCollabModal] = useState(false);
+
+  return (
   <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 min-h-[600px]">
-     <div className="lg:col-span-2 space-y-8">
-        <h3 className="text-xl font-black text-slate-800 tracking-tighter uppercase italic tracking-widest">Shared Investigations</h3>
+     <div className="lg:col-span-2 space-y-8 relative">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+           <h3 className="text-xl font-black text-slate-800 tracking-tighter uppercase italic tracking-widest">Shared Investigations</h3>
+           <button onClick={() => setShowCollabModal(true)} className="px-6 py-3 bg-teal-600 text-white rounded-2xl shadow-xl hover:bg-teal-700 transition-all text-xs font-black uppercase tracking-widest">
+              Request Collaboration
+           </button>
+        </div>
+        
+        <AnimatePresence>
+          {showCollabModal && (
+            <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+              <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={() => setShowCollabModal(false)} />
+              <motion.div initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }} className="relative bg-white rounded-3xl p-8 shadow-2xl max-w-md w-full">
+                <h3 className="text-xl font-black text-slate-800 uppercase tracking-tighter mb-4">Request Handoff / Collab</h3>
+                <div className="space-y-4 mb-8">
+                   <div>
+                     <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1 block">Case ID</label>
+                     <input type="text" placeholder="e.g. DF-2026-0891" className="w-full h-12 px-4 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-teal-500 font-bold" />
+                   </div>
+                   <div>
+                     <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1 block">Target Investigator UID or Agency</label>
+                     <select className="w-full h-12 px-4 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-teal-500 font-bold">
+                       <option>CID Cyber Police</option>
+                       <option>DMP CCD</option>
+                       <option>INV-0045 (Sultana)</option>
+                     </select>
+                   </div>
+                   <div>
+                     <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1 block">Message / Justification</label>
+                     <textarea className="w-full p-4 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-teal-500 font-medium resize-none min-h-[100px]" placeholder="Explain why collaboration is needed..."></textarea>
+                   </div>
+                </div>
+                <div className="flex gap-4">
+                  <button onClick={() => setShowCollabModal(false)} className="flex-1 py-4 font-black uppercase tracking-widest text-[#0F4C3A] bg-teal-50 rounded-2xl hover:bg-teal-100 transition-all text-xs">Cancel</button>
+                  <button 
+                    onClick={() => {
+                       toast.success('Collaboration request sent securely.');
+                       setShowCollabModal(false);
+                    }} 
+                    className="flex-1 py-4 font-black uppercase tracking-widest text-white bg-[#0F4C3A] rounded-2xl shadow-xl shadow-[#0F4C3A]/20 hover:bg-black transition-all text-xs"
+                  >
+                    Send Request
+                  </button>
+                </div>
+              </motion.div>
+            </div>
+          )}
+        </AnimatePresence>
+
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
            {[
              { id: 'DF-0652', from: 'Inv. Sultana (DMP)', type: 'Log Defacement Trace', status: 'Collaborator' },
@@ -624,7 +910,8 @@ const CollaborationView = () => (
         </div>
      </div>
   </div>
-);
+  );
+};
 
 const PerformanceView = () => (
   <div className="space-y-10 pb-20 animate-in fade-in duration-700 scrollbar-hide">
