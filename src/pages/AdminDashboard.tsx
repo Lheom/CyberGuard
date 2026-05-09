@@ -7,7 +7,8 @@ import {
 } from 'recharts';
 import { 
   Bell, LayoutDashboard, Briefcase, Activity, Users, Shield, FileText, ActivitySquare, Settings, LogOut, Globe, 
-  User, Zap, AlertTriangle, Info, CheckCircle2, RotateCcw, X, Download, Inbox
+  User, Zap, AlertTriangle, Info, CheckCircle2, RotateCcw, X, Download, Inbox,
+  ChevronLeft, ChevronRight, Search, Filter
 } from 'lucide-react';
 import { signOut } from 'firebase/auth';
 import { auth, db } from '../firebase';
@@ -19,6 +20,17 @@ import { useNavigate } from 'react-router-dom';
 import CaseRoutingSystem from '../components/CaseRoutingSystem';
 import { toast } from 'sonner';
 import { formatDistanceToNow } from 'date-fns';
+
+const getStatusColor = (status: string) => {
+  switch (status) {
+    case 'New': return 'bg-blue-50 text-blue-600 border border-blue-100';
+    case 'Routed': return 'bg-indigo-50 text-indigo-600 border border-indigo-100';
+    case 'Under Investigation': return 'bg-amber-50 text-amber-600 border border-amber-100';
+    case 'Resolved': return 'bg-emerald-50 text-emerald-600 border border-emerald-100';
+    case 'Escalated': return 'bg-rose-50 text-rose-600 border border-rose-100';
+    default: return 'bg-slate-50 text-slate-600 border border-slate-100';
+  }
+};
 
 const AdminDashboard = () => {
   const { profile } = useAuth();
@@ -425,8 +437,6 @@ const OverviewTab = () => {
     </div>
   );
 };
-
-import { ChevronLeft, ChevronRight, Search, Filter, X, Download } from 'lucide-react';
 
 const mockCases = Array.from({ length: 20 }).map((_, i) => ({
   id: `DF-2026-${1000 + i}`,
@@ -1532,10 +1542,10 @@ const UserManagementTab = () => {
     <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-6">
       <div className="flex justify-between items-center">
         <div className="flex space-x-2 border border-slate-200 p-1 rounded-lg bg-slate-50">
-          <button onClick={() => setActiveTab('Citizens')} className={`px-4 py-1.5 rounded-md text-sm font-medium transition-colors ${activeTab === 'Citizens' ? 'bg-white shadow-sm text-blue-600' : 'text-slate-500 hover:text-slate-700'}`}>Citizens</button>
-          <button onClick={() => setActiveTab('Investigators')} className={`px-4 py-1.5 rounded-md text-sm font-medium transition-colors ${activeTab === 'Investigators' ? 'bg-white shadow-sm text-blue-600' : 'text-slate-500 hover:text-slate-700'}`}>Investigators</button>
+          <button onClick={() => setActiveUserView('Citizens')} className={`px-4 py-1.5 rounded-md text-sm font-medium transition-colors ${activeUserView === 'Citizens' ? 'bg-white shadow-sm text-blue-600' : 'text-slate-500 hover:text-slate-700'}`}>Citizens</button>
+          <button onClick={() => setActiveUserView('Investigators')} className={`px-4 py-1.5 rounded-md text-sm font-medium transition-colors ${activeUserView === 'Investigators' ? 'bg-white shadow-sm text-blue-600' : 'text-slate-500 hover:text-slate-700'}`}>Investigators</button>
         </div>
-        {activeTab === 'Investigators' && (
+        {activeUserView === 'Investigators' && (
           <button onClick={() => setShowAddModal(true)} className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors shadow-sm">
             + Add New Investigator
           </button>
@@ -1543,7 +1553,7 @@ const UserManagementTab = () => {
       </div>
 
       <div className="overflow-x-auto border border-slate-200 rounded-lg">
-        {activeTab === 'Citizens' ? (
+        {activeUserView === 'Citizens' ? (
           <table className="w-full text-left text-sm whitespace-nowrap">
             <thead className="bg-slate-50 text-slate-500 font-medium border-b border-slate-200">
               <tr><th className="px-4 py-3">ID</th><th className="px-4 py-3">Name</th><th className="px-4 py-3">Phone</th><th className="px-4 py-3">Email</th><th className="px-4 py-3">Cases</th><th className="px-4 py-3">Last Active</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Actions</th></tr>

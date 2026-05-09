@@ -4,7 +4,7 @@ import {
   Activity, CheckCircle2, AlertTriangle, ShieldCheck, 
   ChevronRight, ArrowRight, Filter, Settings, FileText,
   Search, ShieldAlert, Cpu, Share2, List, MoreVertical,
-  X, AlertCircle, Shield, Briefcase, RotateCcw, Zap, Info
+  X, AlertCircle, Shield, Briefcase, RotateCcw, Zap, Info, Inbox
 } from 'lucide-react';
 import { 
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, 
@@ -187,7 +187,7 @@ const AdminView = () => {
         return next;
       });
     }, 8000);
-    return () => interval;
+    return () => clearInterval(interval);
   }, [allDecisions]);
 
   const handleApproveReroute = async (req: any) => {
@@ -301,7 +301,7 @@ const AdminView = () => {
 
   const handleFlagCase = (caseId: string) => {
     setAllDecisions(prev => prev.map(d => d.caseId === caseId ? { ...d, decision: 'MANUAL_REVIEW' } : d));
-    fireToast(`${caseId} flagged for review`);
+    toast.info(`${caseId} flagged for review`);
   };
 
   return (
@@ -582,7 +582,7 @@ const AdminView = () => {
                 {MOCK_AGENCIES.map((ag, i) => (
                   <button key={i} onClick={() => {
                     setAllDecisions(prev => prev.map(d => d.caseId === selectedCase.caseId ? { ...d, assignedAgency: ag.name, decision: 'MANUAL_REVIEW', isOverridden: true } : d));
-                    fireToast(`Case routed to ${ag.name}`);
+                    toast.success(`Case routed to ${ag.name}`);
                     setShowOverrideModal(false);
                   }} className={`w-full text-left p-4 rounded-3xl border-2 transition-all ${selectedCase.assignedAgency === ag.name ? 'border-teal-500 bg-teal-50 text-teal-900' : 'border-slate-100 hover:border-slate-300'}`}>
                     <h5 className="font-black uppercase tracking-tight text-sm">{ag.name}</h5>
@@ -611,7 +611,7 @@ const AdminView = () => {
                 <textarea placeholder="Description or Logic Condition" rows={3} className="w-full p-4 rounded-2xl border border-slate-200 outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-50 resize-none"></textarea>
               </div>
               <button onClick={() => {
-                fireToast('New rule added successfully. Re-evaluating...');
+                toast.success('New rule added successfully. Re-evaluating...');
                 setShowRuleModal(false);
               }} className="w-full py-4 text-[10px] font-black uppercase tracking-widest text-white bg-teal-600 hover:bg-teal-700 rounded-2xl transition-all shadow-md">Create Rule</button>
               <button onClick={() => setShowRuleModal(false)} className="w-full mt-4 py-2 text-[10px] font-black uppercase tracking-widest text-slate-400 hover:text-slate-600 transition-colors">Cancel</button>
