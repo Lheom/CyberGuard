@@ -130,6 +130,23 @@ const AdminDashboard = () => {
 
       const batch = writeBatch(db);
 
+      // Seed Routing Rules
+      const routingRules = [
+        { id: 'PCSWC-R01', desc: 'Victim is female/minor + Cyber Harassment/CSAM', agency: 'PCSWC — Cyber Support for Women & Children', matches: 342, accuracy: 98, active: true },
+        { id: 'CID-R03', desc: 'Financial fraud > 50,000 BDT + organized activity', agency: 'CID — Cyber Police Centre', matches: 215, accuracy: 94, active: true },
+        { id: 'DMP-CCD-02', desc: 'Identity theft/social media compromise in Dhaka area', agency: 'Dhaka Metropolitan Police — Cyber Crime Division', matches: 189, accuracy: 91, active: true },
+        { id: 'BTRC-CIRT-01', desc: 'Telecom/Network infrastructure attack', agency: 'BTRC CIRT', matches: 12, accuracy: 100, active: true },
+        { id: 'CID-R05', desc: 'Crypto-currency scam > 10,000 BDT', agency: 'CID — Cyber Police Centre', matches: 45, accuracy: 88, active: true },
+      ];
+
+      for (const rule of routingRules) {
+        batch.set(doc(db, 'routingRules', rule.id), {
+          ...rule,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+      }
+
       // Seed investigators
       for (let i = 0; i < 20; i++) {
         const agency = agencies[i % agencies.length];
