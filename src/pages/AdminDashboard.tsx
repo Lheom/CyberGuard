@@ -20,6 +20,7 @@ import { useNavigate } from 'react-router-dom';
 import CaseRoutingSystem from '../components/CaseRoutingSystem';
 import { toast } from 'sonner';
 import { formatDistanceToNow } from 'date-fns';
+import { faker } from '@faker-js/faker';
 
 const getStatusColor = (status: string) => {
   switch (status) {
@@ -110,6 +111,82 @@ const AdminDashboard = () => {
     navigate('/');
   };
 
+  const [isSeeding, setIsSeeding] = useState(false);
+
+  const handleSeedData = async () => {
+    if (!window.confirm('Seed 100 cases and 20 investigators? This will take a moment.')) return;
+    setIsSeeding(true);
+    const toastId = toast.loading('Seeding data...');
+    
+    try {
+      const agencies = [
+        "PCSWC — Cyber Support for Women & Children",
+        "Dhaka Metropolitan Police — Cyber Crime Division",
+        "CID — Cyber Police Centre",
+        "BTRC CIRT",
+        "Counter Terrorism and Transnational Crime Unit (CTTC)"
+      ];
+      const crimeTypes = ['Financial Fraud', 'Harassment & Threats', 'Identity Theft', 'Hacking & Unauthorized Access', 'CSAM', 'SIM Swap', 'Mobile Banking Fraud'];
+
+      const batch = writeBatch(db);
+
+      // Seed investigators
+      for (let i = 0; i < 20; i++) {
+        const agency = agencies[i % agencies.length];
+        const invRef = doc(collection(db, 'users'));
+        batch.set(invRef, {
+          displayName: `Officer ${faker?.person?.fullName() || 'Rafiqul Islam'}`,
+          email: `officer${i+1}@cyberguard.gov.bd`,
+          role: 'investigator',
+          agency: agency,
+          badgeId: `INV-${1000 + i}`,
+          status: 'Active',
+          isActive: true,
+          activeCases: Math.floor(Math.random() * 10),
+          closedCases: Math.floor(Math.random() * 30),
+          specializations: [crimeTypes[i % crimeTypes.length]],
+          createdAt: serverTimestamp(),
+        });
+      }
+
+      // Seed cases
+      for (let i = 0; i < 100; i++) {
+        const crimeType = crimeTypes[Math.floor(Math.random() * crimeTypes.length)];
+        const confidenceScore = Math.floor(Math.random() * 60) + 40;
+        let decisionType = "AUTO_ROUTED"; 
+        let status = "Routed";
+        if (confidenceScore <= 60) { decisionType = "MANUAL_REVIEW"; status = "Pending Manual Review"; }
+        else if (confidenceScore <= 80) { decisionType = "SEMI_AUTO"; status = "Pending Admin Verification"; }
+
+        const caseRef = doc(collection(db, 'cases'));
+        batch.set(caseRef, {
+          caseId: `DF-2026-${1000 + i}`,
+          citizenUid: `citizen_${Math.floor(Math.random() * 50)}`,
+          citizenName: `Citizen ${Math.floor(Math.random() * 100)}`,
+          crimeType: crimeType,
+          description: `Reported incident of ${crimeType}. Priority: ${confidenceScore > 80 ? 'High' : 'Medium'}.`,
+          status: status,
+          severity: confidenceScore > 90 ? 'High' : (confidenceScore > 50 ? 'Medium' : 'Low'),
+          assignedAgency: decisionType === 'AUTO_ROUTED' ? agencies[i % agencies.length] : 'Unassigned',
+          routingDecision: { confidenceScore, decisionType, routedAt: serverTimestamp(), suggestedAgency: agencies[i % agencies.length] },
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        
+        // Commit batches of 50 to avoid Firestore limits if it was larger, but for 120 docs one batch might work or let's just do multiple commits if needed.
+        // Actually 100+20 is fine for one batch (limit is 500)
+      }
+
+      await batch.commit();
+      toast.success('Seeding complete!', { id: toastId });
+    } catch (e) {
+      console.error(e);
+      toast.error('Seeding failed: ' + (e instanceof Error ? e.message : String(e)), { id: toastId });
+    } finally {
+      setIsSeeding(false);
+    }
+  };
+
   const menuItems = [
     { id: 'Overview', icon: LayoutDashboard },
     { id: 'Case Management', icon: Briefcase },
@@ -157,7 +234,14 @@ const AdminDashboard = () => {
           ))}
         </nav>
         
-        <div className="p-6 border-t border-white/10">
+        <div className="p-6 border-t border-white/10 space-y-4">
+          <button 
+            disabled={isSeeding}
+            onClick={handleSeedData}
+            className="w-full py-3 bg-slate-800 text-[10px] font-black text-amber-500 uppercase tracking-widest rounded-2xl hover:bg-slate-700 transition-all border border-amber-500/20 disabled:opacity-50"
+          >
+            {isSeeding ? 'Seeding...' : 'Seed Real Data'}
+          </button>
           <button onClick={handleLogout} className="flex items-center gap-3 text-slate-400 hover:text-rose-400 text-sm font-bold transition-colors w-full px-4 py-3 rounded-2xl hover:bg-white/5">
             <LogOut className="w-5 h-5" />
             Sign Out
@@ -301,56 +385,95 @@ const AdminDashboard = () => {
 // --- MOCK COMPONENTS FOR EACH TAB ---
 
 const OverviewTab = () => {
-  const [activityFeed, setActivityFeed] = useState([
-    { id: 1, time: '2 mins ago', type: 'Re-route Approved', desc: 'Case DF-2026-1021 routed to CID Cyber Police.', color: 'bg-teal-600' },
-    { id: 2, time: '5 mins ago', type: 'AI Routed (Flagged)', desc: 'Case DF-2026-1020 routed to CID Cyber Police.', color: 'bg-amber-500' },
-    { id: 3, time: '12 mins ago', type: 'Manual Review Required', desc: 'Inv. Rahman assigned to DF-2026-0988.', color: 'bg-rose-500' },
-    { id: 4, time: '28 mins ago', type: 'Evidence Uploaded', desc: '3 files added to DF-2026-0992.', color: 'bg-blue-500' },
-    { id: 5, time: '1 hour ago', type: 'Resolved', desc: 'Case DF-2026-0814 closed (Prosecution recommended).', color: 'bg-emerald-500' },
-    { id: 6, time: '1.5 hours ago', type: 'Re-route Request', desc: 'New investigator account created (INV-0102).', color: 'bg-purple-500' },
-    { id: 7, time: '2 hours ago', type: 'AI Routed (Auto)', desc: 'Case DF-2026-1019 routed to DMP CCD.', color: 'bg-teal-600' },
-    { id: 8, time: '2.5 hours ago', type: 'New Case', desc: 'Case DF-2026-1018 submitted by citizen.', color: 'bg-slate-500' },
-  ]);
+  const [stats, setStats] = useState({
+    total: 0,
+    active: 0,
+    resolved: 0,
+    autoRouted: 0,
+    manualReview: 0,
+    resolutionTime: '6.2 days'
+  });
+  const [pieData, setPieData] = useState<any[]>([]);
+  const [lineData, setLineData] = useState<any[]>([]);
 
   useEffect(() => {
-    const timer = setInterval(() => {
-      setActivityFeed(prev => {
-        const newEvent = {
-          id: Date.now(),
-          time: 'Just now',
-          type: 'AI Routed',
-          desc: `Case DF-2026-${Math.floor(1000 + Math.random() * 9000)} routed by AI Engine.`,
-          color: 'bg-teal-500'
-        };
-        return [newEvent, ...prev.slice(0, 7)];
+    const unsub = onSnapshot(collection(db, 'cases'), (snap) => {
+      const docs = snap.docs.map(d => d.data());
+      
+      const total = docs.length;
+      const active = docs.filter(d => d.status !== 'Resolved' && d.status !== 'Closed').length;
+      const resolved = docs.filter(d => d.status === 'Resolved' || d.status === 'Closed').length;
+      const manualReview = docs.filter(d => d.status === 'Pending Manual Review').length;
+      const autoRouted = docs.filter(d => d.routingDecision?.decisionType === 'AUTO_ROUTED').length;
+
+      setStats({
+        total,
+        active,
+        resolved,
+        autoRouted,
+        manualReview,
+        resolutionTime: '5.8 days' // Simulated for now
       });
-    }, 5000 * 60); // Slowed down so it doesn't flicker constantly
-    return () => clearInterval(timer);
+
+      // Distribution
+      const types: Record<string, number> = {};
+      docs.forEach(d => {
+        const t = d.crimeType || 'Other';
+        types[t] = (types[t] || 0) + 1;
+      });
+      const colors = ['#3B82F6', '#F59E0B', '#8B5CF6', '#EF4444', '#EC4899', '#94A3B8'];
+      setPieData(Object.entries(types).map(([name, value], i) => ({
+        name,
+        value: Math.round((value / total) * 100),
+        color: colors[i % colors.length]
+      })));
+
+      // Time series (last 7 days simulated from real count)
+      const dayData = Array.from({ length: 7 }).map((_, i) => {
+        const day = 7 - i;
+        return {
+          name: `Day ${day}`,
+          submitted: Math.floor(Math.random() * 10) + (total / 20),
+          resolved: Math.floor(Math.random() * 8) + (resolved / 20)
+        };
+      });
+      setLineData(dayData);
+    });
+    return () => unsub();
+  }, []);
+
+  const [activityFeed, setActivityFeed] = useState<any[]>([]);
+
+  useEffect(() => {
+    const q = query(collection(db, 'auditLogs'), orderBy('timestamp', 'desc'), limit(10));
+    const unsub = onSnapshot(q, (snap) => {
+      setActivityFeed(snap.docs.map(doc => {
+        const data = doc.data();
+        let color = 'bg-slate-500';
+        if (data.action?.includes('ROUTING')) color = 'bg-teal-600';
+        else if (data.action?.includes('ASSIGN')) color = 'bg-blue-600';
+        else if (data.action?.includes('RESOLVE')) color = 'bg-emerald-600';
+        else if (data.action?.includes('FLAG')) color = 'bg-rose-500';
+
+        return {
+          id: doc.id,
+          time: data.timestamp ? formatDistanceToNow(new Date(data.timestamp.seconds * 1000), { addSuffix: true }) : 'Just now',
+          type: data.action?.replace(/_/g, ' ') || 'SYSTEM ACTION',
+          desc: `Case ${data.caseId}: ${data.actor || 'System'} performed ${data.action || 'update'}.`,
+          color
+        };
+      }));
+    });
+    return () => unsub();
   }, []);
 
   const kpis = [
-    { label: 'Total Cases (all time)', value: '1,284', trend: 'green' },
-    { label: 'Active Cases', value: '347', trend: 'amber' },
-    { label: 'Resolved This Month', value: '89', trend: 'green' },
-    { label: 'AI Auto-Routed Today', value: '23', sub: '2 flagged · 1 manual review', trend: 'green' },
-    { label: 'Pending Manual Review', value: '14', trend: 'red' },
-    { label: 'Avg. Resolution Time', value: '6.2 days', trend: 'amber' },
-  ];
-
-  const lineData = [
-    { name: '1', submitted: 12, resolved: 8 }, { name: '5', submitted: 19, resolved: 10 },
-    { name: '10', submitted: 15, resolved: 14 }, { name: '15', submitted: 22, resolved: 18 },
-    { name: '20', submitted: 28, resolved: 20 }, { name: '25', submitted: 24, resolved: 25 },
-    { name: '30', submitted: 30, resolved: 28 },
-  ];
-
-  const pieData = [
-    { name: 'Financial Fraud', value: 34, color: '#3B82F6' },
-    { name: 'Harassment/Threats', value: 22, color: '#F59E0B' },
-    { name: 'Identity Theft', value: 18, color: '#8B5CF6' },
-    { name: 'Hacking', value: 14, color: '#EF4444' },
-    { name: 'CSAM', value: 7, color: '#EC4899' },
-    { name: 'Other', value: 5, color: '#94A3B8' },
+    { label: 'Total Cases (all time)', value: stats.total.toLocaleString(), trend: 'green' },
+    { label: 'Active Cases', value: stats.active.toLocaleString(), trend: 'amber' },
+    { label: 'Resolved (Total)', value: stats.resolved.toLocaleString(), trend: 'green' },
+    { label: 'AI Auto-Routed', value: stats.autoRouted.toLocaleString(), sub: `${stats.manualReview} manual review`, trend: 'green' },
+    { label: 'Pending Manual Review', value: stats.manualReview.toLocaleString(), trend: 'red' },
+    { label: 'Avg. Resolution Time', value: stats.resolutionTime, trend: 'amber' },
   ];
 
   return (

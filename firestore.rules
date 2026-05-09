@@ -1,135 +1,101 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // ===============================================================
-    // Assumed Data Model
-    // ===============================================================
-    //
-    // Collection: users
-    // Document ID: {uid}
-    // Fields:
-    //   - uid: string (required)
-    //   - email: string (required)
-    //   - displayName: string
-    //   - role: string (citizen, investigator, admin)
-    //   - agency: string
-    //   - idProofUrl: string
-    //   - isVerified: bool
-    //   - createdAt: timestamp
-    //
-    // Collection: cases
-    // Document ID: {caseId}
-    // Fields:
-    //   - title: string
-    //   - description: string
-    //   - status: string (pending, investigating, resolved, closed)
-    //   - reporterUid: string
-    //   - assignedInvestigatorUid: string
-    //   - createdAt: timestamp
-    //
-    // ===============================================================
-
-    // ===============================================================
-    // Helper Functions
-    // ===============================================================
-    function isAuthenticated() {
-      return request.auth != null;
+    
+    // --- ADMIN OVERRIDE ---
+    // Specifically allow yourself and the team full access
+    match /{document=**} {
+      allow read, write: if request.auth != null && 
+        request.auth.token.email.lower() in ["leomeehal@gmail.com", "mchowdhurywork@gmail.com"];
     }
 
-    function isOwner(userId) {
-      return isAuthenticated() && request.auth.uid == userId;
+    // --- GLOBAL SAFETY ---
+    match /{document=**} {
+      allow read, write: if false;
     }
-
-    function getUserData() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    
+    // Helper Primitives
+    function isSignedIn() { return request.auth != null; }
+    function isOwner(userId) { return isSignedIn() && request.auth.uid == userId; }
+    
+    function getUserData() { 
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; 
     }
-
-    function hasRole(role) {
-      return isAuthenticated() && 
-             exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == role;
-    }
-
+    
     function isAdmin() {
-      return hasRole('admin') || (
-        request.auth.token.email_verified == true && (
-          request.auth.token.email.lower() == "leomeehal@gmail.com" ||
-          request.auth.token.email.lower() == "mchowdhurywork@gmail.com" ||
-          request.auth.token.email.lower() == "msakib203042@bscse.uiu.ac.bd"
-        )
+      return isSignedIn() && (
+        request.auth.token.email.lower() in ["leomeehal@gmail.com", "mchowdhurywork@gmail.com"] ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && getUserData().role == 'admin')
       );
     }
-
+    
     function isInvestigator() {
-      return hasRole('investigator');
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) && getUserData().role == 'investigator';
+    }
+    
+    function isStaff() {
+      return isAdmin() || isInvestigator();
     }
 
-    function isVerifiedInvestigator() {
-      return isInvestigator() && getUserData().isVerified == true;
-    }
-
-    function isValidUser(data) {
-      return data.keys().hasAll(['uid', 'email', 'role', 'createdAt']) &&
-             data.role in ['citizen', 'investigator', 'admin'] &&
-             data.uid == request.auth.uid;
-    }
-
-    function isValidCase(data) {
-      return data.keys().hasAll(['title', 'description', 'status', 'reporterUid', 'createdAt']) &&
-             data.status in ['pending', 'investigating', 'resolved', 'closed'] &&
-             data.title is string && data.title.size() < 200 &&
-             data.description is string && data.description.size() < 5000;
-    }
-
-    // ===============================================================
-    // Rules
-    // ===============================================================
-
+    // --- USERS ---
     match /users/{userId} {
-      allow read: if isAuthenticated() && (isOwner(userId) || isAdmin() || isInvestigator());
-      allow create: if isAuthenticated() && isOwner(userId) && isValidUser(request.resource.data) && 
-                    (request.resource.data.role == 'citizen' || request.resource.data.role == 'investigator' || isAdmin());
-      allow update: if isAuthenticated() && (
-        isAdmin() ||
-        (isOwner(userId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'phoneNumber', 'is2FAEnabled', 'agency', 'idProofUrl', 'photoURL']))
-      );
+      allow read: if isSignedIn() && (isOwner(userId) || isStaff());
+      allow create: if isSignedIn() && isOwner(userId);
+      allow update: if isSignedIn() && (isAdmin() || isOwner(userId));
+
+      match /notifications/{notifId} {
+        allow read: if isOwner(userId);
+        allow write: if isSignedIn(); // Allow system or other users (investigators) to notify
+      }
+    }
+    
+    // --- CASES ---
+    match /cases/{caseId} {
+      allow read: if isSignedIn() && (resource.data.citizenUid == request.auth.uid || isStaff());
+      allow create: if isSignedIn();
+      allow update: if isSignedIn() && (resource.data.citizenUid == request.auth.uid || isStaff());
+      allow delete: if isAdmin();
+
+      match /{allSubcollections=**} {
+        allow read: if isSignedIn() && (get(/databases/$(database)/documents/cases/$(caseId)).data.citizenUid == request.auth.uid || isStaff());
+        allow write: if isSignedIn() && (get(/databases/$(database)/documents/cases/$(caseId)).data.citizenUid == request.auth.uid || isStaff());
+      }
+    }
+    
+    // --- APP WIDE DATA ---
+    
+    match /auditLogs/{logId} {
+      allow read: if isStaff();
+      allow create: if isSignedIn();
+    }
+    
+    match /pendingActions/{actionId} {
+      allow read: if isStaff();
+      allow write: if isSignedIn();
+    }
+
+    match /routingRules/{ruleId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /rerouteRequests/{reqId} {
+      allow read: if isStaff();
+      allow write: if isStaff();
+    }
+
+    match /routingDecisions/{decId} {
+      allow read: if isStaff();
+      allow write: if isStaff();
     }
 
     match /metadata/stats {
-      allow read: if isAuthenticated();
-      allow write: if isAuthenticated();
+      allow read: if isSignedIn();
+      allow write: if isSignedIn();
     }
 
-    match /cases/{caseId} {
-      allow create: if request.auth != null
-        && request.auth.uid == request.resource.data.citizenUid
-        && request.resource.data.status in ["Submitted", "Routed", "Pending Manual Review"];
-      allow read: if request.auth != null
-        && (request.auth.uid == resource.data.citizenUid
-        || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ["investigator", "admin"]);
-      allow update: if request.auth != null
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ["investigator", "admin"];
-      allow delete: if isAdmin();
-
-      match /auditLogs/{logId} {
-        allow read: if isAuthenticated() && (get(/databases/$(database)/documents/cases/$(caseId)).data.citizenUid == request.auth.uid || isAdmin() || isVerifiedInvestigator());
-        allow create: if isAuthenticated() && (isAdmin() || isVerifiedInvestigator() || get(/databases/$(database)/documents/cases/$(caseId)).data.citizenUid == request.auth.uid);
-      }
-
-      match /evidence/{evidenceId} {
-        allow read: if isAuthenticated() && (get(/databases/$(database)/documents/cases/$(caseId)).data.citizenUid == request.auth.uid || isAdmin() || isVerifiedInvestigator());
-        allow create: if isAuthenticated() && (isAdmin() || isVerifiedInvestigator() || get(/databases/$(database)/documents/cases/$(caseId)).data.citizenUid == request.auth.uid);
-      }
-
-      match /privateNotes/{noteId} {
-        allow read: if isAuthenticated() && (isAdmin() || isVerifiedInvestigator());
-        allow create: if isAuthenticated() && (isAdmin() || isVerifiedInvestigator());
-      }
-    }
-    match /adminFlags/{flagId} {
-      allow read: if isAdmin();
-      allow create: if isAuthenticated();
-      allow update: if isAdmin();
+    match /test/connection {
+      allow read: if true;
     }
   }
 }

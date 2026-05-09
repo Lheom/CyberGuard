@@ -8,7 +8,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { auth, db } from '../firebase';
-import { collection, onSnapshot, query, where, orderBy, doc, updateDoc, arrayUnion, addDoc } from 'firebase/firestore';
+import { collection, onSnapshot, query, where, orderBy, doc, updateDoc, arrayUnion, addDoc, serverTimestamp } from 'firebase/firestore';
 import { signOut } from 'firebase/auth';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -16,24 +16,6 @@ import {
 } from 'recharts';
 import { toast } from 'sonner';
 import CaseRoutingSystem from '../components/CaseRoutingSystem';
-
-// --- MOCK DATA ---
-const INITIAL_CASES = [
-  { id: 'DF-2026-0891', type: 'Financial Fraud', complainant: 'Abdul R.', days: 2, priority: 'High', status: 'new', description: 'Unauthorized transaction of 50,000 BDT through mobile banking app after a suspicious SMS link was clicked. Pattern suggests coordinated group activity targeting elderly users in Dhaka area.' },
-  { id: 'DF-2026-0912', type: 'Hacking', complainant: 'Sadia I.', days: 1, priority: 'Medium', status: 'new', description: 'Small business website defaced with political messages. SQL injection vulnerability detected on the login panel. Admin logs show brute force attempts from unknown IP ranges.' },
-  { id: 'DF-2026-0834', type: 'Identity Theft', complainant: 'Kamrul H.', days: 4, priority: 'Medium', status: 'investigating', description: 'Social media profile cloned and being used to solicit money from family members. Suspect is using compromised accounts to spread links to malicious sites.' },
-  { id: 'DF-2026-0779', type: 'Cyber Harassment', complainant: 'Fatima B.', days: 8, priority: 'High', status: 'investigating', description: 'Coordinated harassment campaign against journalist. Multiple bot accounts used to spam threats. Evidence includes screenshots of direct messages and public posts.' },
-  { id: 'DF-2026-0812', type: 'Mobile Banking Fraud', complainant: 'Tanvir A.', days: 12, priority: 'Low', status: 'pending', description: 'Account compromise after shared computer use at public library. Complainant suggests a keylogger might have been installed on the terminal.' },
-  { id: 'DF-2026-0642', type: 'CSAM', complainant: 'Anonymous', days: 22, priority: 'High', status: 'escalated', description: 'Discovery of a local hosting server containing encrypted encrypted illicit material. Linked to international distribution ring via dark web onion routing.' },
-  { id: 'DF-2026-0511', type: 'Financial Fraud', complainant: 'Mizan R.', days: 15, priority: 'Medium', status: 'pending', description: 'Investment scan promising 200% returns on crypto assets. Website removed after collection of funds. Blockchain addresses flagged for monitoring.' },
-  { id: 'DF-2026-0499', type: 'Unauthorized Access', complainant: 'Sumon K.', days: 30, priority: 'Low', status: 'investigating', description: 'Corporate email accessed from overseas location. Multi-factor authentication was bypassed using a session hijack cookie.' },
-];
-
-const EVIDENCE_LIST = [
-  { id: 'EV-012', caseId: 'DF-2026-0891', filename: 'Transaction_SMS.png', type: 'image', size: '2.4MB', timestamp: '2026-05-01 10:20', uploader: 'Citizen', hash: 'a5f9e2b1d3...88c2', status: 'Verified' },
-  { id: 'EV-013', caseId: 'DF-2026-0891', filename: 'Bank_Statement_May.pdf', type: 'document', size: '1.2MB', timestamp: '2026-05-01 10:22', uploader: 'System', hash: 'b72c910f44...14a9', status: 'Verified' },
-  { id: 'EV-014', caseId: 'DF-2026-0834', filename: 'Fake_Profile_Screenshot.jpg', type: 'image', size: '3.1MB', timestamp: '2026-04-30 09:15', uploader: 'Citizen', hash: 'c1294ab122...001a', status: 'Verified' },
-];
 
 // --- TOAST NOTIFICATION ---
 const GlobalToast = ({ message, onClear }: { message: string; onClear: () => void }) => {
@@ -52,7 +34,7 @@ const GlobalToast = ({ message, onClear }: { message: string; onClear: () => voi
 const InvestigatorDashboard = () => {
   const [activeTab, setActiveTab] = useState('My Cases');
   const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
-  const [cases, setCases] = useState<any[]>(INITIAL_CASES);
+  const [cases, setCases] = useState<any[]>([]);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -64,17 +46,17 @@ const InvestigatorDashboard = () => {
         const data = doc.data();
         arr.push({
           rawId: doc.id,
-          id: doc.id.substring(0, 12),
+          id: data.caseId || doc.id,
           type: data.crimeType || 'Unknown',
-          complainant: data.complainantsNidName || 'Unknown',
+          complainant: data.citizenName || 'Unknown',
           days: data.createdAt ? Math.floor((Date.now() - data.createdAt.seconds * 1000)/(1000*60*60*24)) : 0,
-          priority: data.priority || 'Medium',
+          priority: data.severity || 'Medium',
           status: data.status || 'Pending',
-          description: data.details || 'No description provided.',
+          description: data.description || 'No description provided.',
           raw: data,
         });
       });
-      setCases(arr.length ? arr : INITIAL_CASES);
+      setCases(arr);
     });
     return () => unsub();
   }, []);
@@ -219,13 +201,20 @@ const InvestigatorDashboard = () => {
 
 // --- COMPONENTS ---
 
-const MyCasesView = ({ cases, setCases, onOpenCase, showToast }: any) => {
+const MyCasesView = ({ cases, onOpenCase, showToast }: any) => {
   const columns = [
-    { id: 'Pending', label: 'New Queued', color: 'bg-blue-600' },
+    { id: 'Routed', label: 'New Queued', color: 'bg-blue-600' },
     { id: 'Under Investigation', label: 'Processing', color: 'bg-teal-600' },
     { id: 'action_required', label: 'Awaiting Info', color: 'bg-orange-600' },
     { id: 'Escalated', label: 'Priority Escalation', color: 'bg-red-600' },
   ];
+
+  const stats = {
+    active: cases.filter((c: any) => c.status !== 'Resolved' && c.status !== 'Closed').length,
+    critical: cases.filter((c: any) => c.priority === 'High' && c.status !== 'Resolved').length,
+    pending: cases.filter((c: any) => c.status === 'action_required').length,
+    resolved: cases.filter((c: any) => c.status === 'Resolved').length,
+  };
 
   const handleDragStart = (e: any, caseId: string) => e.dataTransfer.setData('caseId', caseId);
 
@@ -234,8 +223,7 @@ const MyCasesView = ({ cases, setCases, onOpenCase, showToast }: any) => {
     const caseId = e.dataTransfer.getData('caseId');
     const caseObj = cases.find((c: any) => c.id === caseId || c.rawId === caseId);
     if (!caseObj || !caseObj.rawId) {
-       showToast(`Mock case changed to ${newStatus}`);
-       setCases((prev: any) => prev.map((c: any) => (c.id === caseId || c.rawId === caseId) ? { ...c, status: newStatus } : c));
+       showToast(`Case update failed: Reference not found`);
        return;
     }
 
@@ -247,7 +235,8 @@ const MyCasesView = ({ cases, setCases, onOpenCase, showToast }: any) => {
             timestamp: new Date().toISOString(),
             actor: 'Investigator (Kanban)',
             note: 'Status updated via Kanban board'
-         })
+         }),
+         updatedAt: serverTimestamp()
       });
       showToast(`Status updated to ${newStatus}`);
     } catch (err) {
@@ -259,10 +248,10 @@ const MyCasesView = ({ cases, setCases, onOpenCase, showToast }: any) => {
     <div className="space-y-12 h-full flex flex-col pb-20">
       <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
         {[
-          { icon: Briefcase, label: 'Active Dossiers', value: 8, color: 'text-teal-600', bg: 'bg-teal-50' },
-          { icon: ShieldAlert, label: 'Critical Priority', value: 3, color: 'text-rose-500', bg: 'bg-rose-50' },
-          { icon: Clock, label: 'Pending Updates', value: 5, color: 'text-orange-500', bg: 'bg-orange-50' },
-          { icon: CheckCircle2, label: 'Resolved (MTD)', value: 12, color: 'text-emerald-500', bg: 'bg-emerald-50' },
+          { icon: Briefcase, label: 'Active Dossiers', value: stats.active, color: 'text-teal-600', bg: 'bg-teal-50' },
+          { icon: ShieldAlert, label: 'Critical Priority', value: stats.critical, color: 'text-rose-500', bg: 'bg-rose-50' },
+          { icon: Clock, label: 'Pending Updates', value: stats.pending, color: 'text-orange-500', bg: 'bg-orange-50' },
+          { icon: CheckCircle2, label: 'Resolved (All)', value: stats.resolved, color: 'text-emerald-500', bg: 'bg-emerald-50' },
         ].map((stat, i) => (
           <div key={i} className="bg-white p-8 rounded-[2.5rem] border border-slate-100 shadow-sm flex items-center justify-between group hover:shadow-2xl hover:-translate-y-1 transition-all duration-300">
              <div className="space-y-1">

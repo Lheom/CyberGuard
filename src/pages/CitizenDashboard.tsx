@@ -618,38 +618,45 @@ const ReportPage: React.FC<{ t: any; setActivePage: (page: string) => void; setC
       else if (selectedType === 'Financial Fraud') assignedAgency = 'CID';
       else if (selectedType === 'Hacking & Unauthorized Access') assignedAgency = 'BTRC CIRT';
 
-      let confidenceScore = Math.floor(Math.random() * 40) + 60; // Randomly between 60-100
+      let confidenceScore = Math.floor(Math.random() * 60) + 40; // Randomly between 40-100 for variety
       let baseRuleTriggered = `matched type ${selectedType}`;
 
       // Routing Engine Bonus Logic
       if (aiSuggestion) {
         if (aiSuggestion.primaryType === 'CSAM' || aiSuggestion.primaryType === 'Harassment/Threats') {
-          if (assignedAgency === 'PCSWC') confidenceScore += 5;
+          if (assignedAgency === 'PCSWC') confidenceScore += 10;
         } else if (aiSuggestion.primaryType === 'Financial Fraud' || aiSuggestion.primaryType === 'Mobile Banking Fraud') {
-          if (assignedAgency === 'CID') confidenceScore += 5;
+          if (assignedAgency === 'CID') confidenceScore += 10;
         } else if (aiSuggestion.primaryType === 'Hacking' || aiSuggestion.primaryType === 'SIM Swap') {
-          if (assignedAgency === 'BTRC CIRT') confidenceScore += 5;
+          if (assignedAgency === 'BTRC CIRT') confidenceScore += 10;
         }
         
         if (aiSuggestion.isMinorVictimLikely) {
            assignedAgency = 'PCSWC';
-           confidenceScore = 99;
+           confidenceScore = 95;
            baseRuleTriggered = 'PCSWC-R02 (Minor Victim Possible)';
         }
         
         if (aiSuggestion.urgencyFlag) {
            severity = 'High';
+           confidenceScore += 5;
         }
       }
 
       confidenceScore = Math.min(confidenceScore, 100);
 
-      let decisionType = "AUTO_ROUTED";
-      if (confidenceScore < 70) decisionType = "MANUAL_REVIEW";
-      else if (confidenceScore < 80) decisionType = "FLAGGED";
+      let decisionType = "AUTO_ROUTED"; // > 80
+      let rStatus = "Routed";
+      
+      if (confidenceScore <= 60) {
+        decisionType = "MANUAL_REVIEW";
+        rStatus = "Pending Manual Review";
+      } else if (confidenceScore <= 80) {
+        decisionType = "SEMI_AUTO";
+        rStatus = "Pending Admin Verification";
+      }
 
-      const rStatus = decisionType === 'AUTO_ROUTED' ? "Routed" : "Pending Manual Review";
-      const assigned = decisionType === 'MANUAL_REVIEW' ? 'Unassigned' : assignedAgency;
+      const assigned = (decisionType === 'MANUAL_REVIEW' || decisionType === 'SEMI_AUTO') ? 'Unassigned' : assignedAgency;
 
       // 4. Create the case document
       const caseData = {
@@ -664,7 +671,7 @@ const ReportPage: React.FC<{ t: any; setActivePage: (page: string) => void; setC
         isOngoing: false,
         severity,
         victimProfile: { gender: 'Unknown', isMinor: aiSuggestion?.isMinorVictimLikely || false, division: 'Unknown', district: 'Unknown' },
-        status: rStatus, // Note: Set directly to Routed or Pending Manual Review to match simulation
+        status: rStatus,
         statusHistory: [
           {
             status: 'Submitted',
@@ -674,9 +681,9 @@ const ReportPage: React.FC<{ t: any; setActivePage: (page: string) => void; setC
           },
           {
             status: rStatus,
-            timestamp: new Date().toISOString(), // Keeping to original prompt simulation
+            timestamp: new Date().toISOString(),
             actor: "AI Routing Engine",
-            note: `Case processed with ${confidenceScore}% confidence. Rule: ${baseRuleTriggered}`
+            note: `Case processed with ${confidenceScore}% confidence. Routing Type: ${decisionType}. Rule: ${baseRuleTriggered}`
           }
         ],
         assignedAgency: assigned,
@@ -684,10 +691,11 @@ const ReportPage: React.FC<{ t: any; setActivePage: (page: string) => void; setC
         routingDecision: {
           agencyScores: [ { agency: assignedAgency, score: confidenceScore } ],
           assignedAgency: assigned,
+          suggestedAgency: assignedAgency,
           secondaryAgency: null,
           confidenceScore,
           decisionType,
-          ruleTriggered: `Rule for ${selectedType}`,
+          ruleTriggered: baseRuleTriggered,
           processingTimeMs: 150,
           routedAt: serverTimestamp(),
           isOverridden: false,
