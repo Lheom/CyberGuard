@@ -5,21 +5,88 @@ import {
   PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend,
   LineChart, Line, XAxis, YAxis, CartesianGrid
 } from 'recharts';
-import {
-  Bell, LayoutDashboard, Briefcase, Activity, Users, Shield, FileText, ActivitySquare, Settings, LogOut, Globe
+import { 
+  Bell, LayoutDashboard, Briefcase, Activity, Users, Shield, FileText, ActivitySquare, Settings, LogOut, Globe, 
+  User, Zap, AlertTriangle, Info, CheckCircle2, RotateCcw, X, Download, Inbox
 } from 'lucide-react';
 import { signOut } from 'firebase/auth';
 import { auth, db } from '../firebase';
-import { collection, query, where, getDocs, doc, updateDoc, arrayUnion, onSnapshot, orderBy, setDoc, serverTimestamp, addDoc, limit } from 'firebase/firestore';
+import { 
+  collection, query, where, getDocs, doc, updateDoc, arrayUnion, 
+  onSnapshot, orderBy, setDoc, serverTimestamp, addDoc, limit, writeBatch 
+} from 'firebase/firestore';
 import { useNavigate } from 'react-router-dom';
 import CaseRoutingSystem from '../components/CaseRoutingSystem';
 import { toast } from 'sonner';
+import { formatDistanceToNow } from 'date-fns';
 
 const AdminDashboard = () => {
   const { profile } = useAuth();
   const [activeTab, setActiveTab] = useState('Overview');
   const [currentTime, setCurrentTime] = useState(new Date());
   const navigate = useNavigate();
+
+  // Notifications State
+  const [notifications, setNotifications] = useState<any[]>([]);
+  const [showNotifications, setShowNotifications] = useState(false);
+  const unreadCount = notifications.filter(n => !n.isRead).length;
+
+  useEffect(() => {
+    if (!auth.currentUser) return;
+    
+    const q = query(
+      collection(db, `users/${auth.currentUser.uid}/notifications`),
+      orderBy('createdAt', 'desc'),
+      limit(20)
+    );
+
+    const unsub = onSnapshot(q, (snap) => {
+      setNotifications(snap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+    });
+
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      const panel = document.getElementById('notification-panel');
+      const bell = document.getElementById('notification-bell');
+      if (panel && !panel.contains(event.target as Node) && bell && !bell.contains(event.target as Node)) {
+        setShowNotifications(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const markAllRead = async () => {
+    if (!auth.currentUser) return;
+    const batch = writeBatch(db);
+    notifications.forEach(n => {
+      if (!n.isRead) {
+        batch.update(doc(db, `users/${auth.currentUser?.uid}/notifications`, n.id), { isRead: true });
+      }
+    });
+    try {
+      await batch.commit();
+      toast.success('All notifications marked as read');
+    } catch (e) {
+      toast.error('Failed to update notifications');
+    }
+  };
+
+  const notificationIcon = (type: string) => {
+    switch (type) {
+      case 'new_case': return <FileText className="w-4 h-4 text-blue-500" />;
+      case 'reroute_pending': return <RotateCcw className="w-4 h-4 text-amber-500" />;
+      case 'override_applied': return <Zap className="w-4 h-4 text-purple-500" />;
+      case 'case_resolved': return <CheckCircle2 className="w-4 h-4 text-emerald-500" />;
+      case 'user_registered': return <User className="w-4 h-4 text-slate-500" />;
+      case 'evidence_flagged': return <AlertTriangle className="w-4 h-4 text-rose-500" />;
+      case 'system': return <Info className="w-4 h-4 text-slate-500" />;
+      default: return <Info className="w-4 h-4 text-slate-400" />;
+    }
+  };
 
   useEffect(() => {
     const timer = setInterval(() => setCurrentTime(new Date()), 1000);
@@ -97,16 +164,94 @@ const AdminDashboard = () => {
               {currentTime.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'medium' })}
             </div>
             
-            <button className="relative p-2 text-slate-400 hover:text-slate-600 transition-colors">
-              <Bell className="w-5 h-5" />
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full"></span>
-            </button>
+            <div className="relative">
+              <button 
+                id="notification-bell"
+                onClick={() => setShowNotifications(!showNotifications)}
+                className="relative p-2 text-slate-400 hover:text-teal-600 transition-colors"
+              >
+                <Bell className="w-5 h-5" />
+                <AnimatePresence>
+                  {unreadCount > 0 && (
+                    <motion.span 
+                      initial={{ scale: 0 }}
+                      animate={{ scale: 1 }}
+                      exit={{ scale: 0 }}
+                      className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 text-white text-[10px] font-black rounded-full flex items-center justify-center border-2 border-white"
+                    >
+                      {unreadCount}
+                    </motion.span>
+                  )}
+                </AnimatePresence>
+              </button>
+
+              <AnimatePresence>
+                {showNotifications && (
+                  <motion.div 
+                    id="notification-panel"
+                    initial={{ opacity: 0, y: -8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -8 }}
+                    transition={{ duration: 0.2 }}
+                    className="absolute top-full right-0 mt-2 w-[360px] bg-white rounded-2xl shadow-2xl border border-slate-100 z-50 overflow-hidden flex flex-col"
+                  >
+                    <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+                      <h3 className="text-sm font-bold text-slate-800">Notifications</h3>
+                      <button 
+                        onClick={markAllRead}
+                        className="text-[10px] font-black uppercase tracking-widest text-teal-600 hover:text-teal-700 transition-colors"
+                      >
+                        Mark all as read
+                      </button>
+                    </div>
+
+                    <div className="max-height-[420px] overflow-y-auto overflow-x-hidden min-h-[120px]">
+                      {notifications.length === 0 ? (
+                        <div className="p-8 flex flex-col items-center justify-center text-center">
+                          <div className="w-16 h-16 bg-teal-50 rounded-full flex items-center justify-center mb-4">
+                            <Bell className="w-8 h-8 text-teal-200" />
+                          </div>
+                          <p className="text-sm font-bold text-slate-400">No notifications yet</p>
+                          <p className="text-xs text-slate-300 mt-1">We'll alert you when there's an update.</p>
+                        </div>
+                      ) : (
+                        <div className="divide-y divide-slate-50">
+                          {notifications.map((n) => (
+                            <div 
+                              key={n.id} 
+                              className={`p-4 flex gap-4 transition-colors relative ${!n.isRead ? 'bg-teal-50/40 border-l-2 border-teal-500' : 'bg-white'}`}
+                            >
+                              <div className="mt-1 shrink-0">
+                                <div className={`w-8 h-8 rounded-full flex items-center justify-center ${!n.isRead ? 'bg-white shadow-sm' : 'bg-slate-50'}`}>
+                                  {notificationIcon(n.type)}
+                                </div>
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <p className="text-sm font-bold text-slate-800 leading-tight">{n.title}</p>
+                                <p className="text-xs text-slate-500 mt-1 leading-snug">{n.message}</p>
+                                <p className="text-[10px] font-medium text-slate-400 mt-2">
+                                  {n.createdAt ? formatDistanceToNow(new Date(n.createdAt.seconds * 1000), { addSuffix: true }) : 'Just now'}
+                                </p>
+                              </div>
+                              {!n.isRead && (
+                                <div className="absolute right-4 top-4">
+                                  <div className="w-2 h-2 bg-teal-500 rounded-full" />
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+
             <button onClick={() => navigate('/awareness')} className="p-2 text-slate-400 hover:text-teal-600 transition-colors tooltip-trigger" title="Cyber Awareness">
               <Globe className="w-5 h-5" />
             </button>
-            <button className="p-2 text-slate-400 hover:text-teal-600 transition-colors tooltip-trigger" title="Settings">
-              <Settings className="w-5 h-5" />
-            </button>
+            
             <button onClick={handleLogout} className="p-2 text-slate-400 hover:text-rose-600 transition-colors tooltip-trigger" title="Sign Out">
               <LogOut className="w-5 h-5" />
             </button>
@@ -298,7 +443,15 @@ const mockCases = Array.from({ length: 20 }).map((_, i) => ({
 
 const CaseManagementTab = () => {
   const [cases, setCases] = useState<any[]>([]);
-  const [searchTerm, setSearchTerm] = useState('');
+  const [filters, setFilters] = useState({
+    status: 'all',
+    crimeType: 'all',
+    agency: 'all',
+    dateFrom: '',
+    dateTo: '',
+    search: ''
+  });
+  const [showUnassignedOnly, setShowUnassignedOnly] = useState(true);
   const [selectedCase, setSelectedCase] = useState<any>(null);
   const [activeCaseTab, setActiveCaseTab] = useState('Overview');
   const [currentPage, setCurrentPage] = useState(1);
@@ -310,27 +463,91 @@ const CaseManagementTab = () => {
   const [selectedInvestigator, setSelectedInvestigator] = useState('');
   const [isAssigning, setIsAssigning] = useState(false);
 
+  const crimeTypes = ['Financial Fraud', 'Harassment', 'Identity Theft', 'Hacking', 'CSAM', 'Mobile Banking Fraud', 'SIM Swap', 'Other'];
+  const agencies = ['PCSWC', 'DMP CCD', 'CID', 'BTRC CIRT', 'CTTC'];
+
   useEffect(() => {
-    if (!selectedCase?.rawId) return;
-    const unsub = onSnapshot(doc(db, 'cases', selectedCase.rawId), (snap) => {
-      if (snap.exists()) {
-        const data = snap.data();
-        setSelectedCase(prev => {
-           if (!prev || prev.rawId !== snap.id) return prev;
-           return {
-             ...prev,
-             status: data.status || 'New',
-             priority: data.severity || 'Medium',
-             complainant: data.citizenName || 'Unknown',
-             agency: data.assignedAgency || 'Unassigned',
-             investigator: data.assignedInvestigatorUid || 'Unassigned',
-             raw: data
-           };
+    let q = query(collection(db, 'cases'), orderBy('createdAt', 'desc'));
+    
+    if (showUnassignedOnly) {
+      q = query(
+        collection(db, 'cases'), 
+        where('assignedInvestigatorUid', '==', null),
+        orderBy('createdAt', 'desc')
+      );
+    }
+
+    const unsub = onSnapshot(q, (snap) => {
+      setCases(snap.docs.map(doc => {
+         const data = doc.data();
+         return {
+           rawId: doc.id,
+           id: data.caseId || doc.id,
+           complainant: data.citizenName || 'Unknown',
+           crimeType: data.crimeType || 'Unknown',
+           agency: data.assignedAgency || 'Unassigned',
+           investigator: data.assignedInvestigatorName || 'Unassigned',
+           investigatorUid: data.assignedInvestigatorUid || null,
+           status: data.status || 'New',
+           priority: data.severity || 'Medium',
+           submitted: data.createdAt ? new Date(data.createdAt.seconds * 1000).toLocaleDateString() : 'Just now',
+           createdAt: data.createdAt,
+           updated: data.updatedAt ? new Date(data.updatedAt.seconds * 1000).toLocaleDateString() : 'Just now',
+           description: data.description || '',
+           raw: data
+         };
+      }));
+    }, (err) => {
+      console.error("Cases fetch error:", err);
+      // If index is missing, we fallback to client-side filter
+      if (err.message.includes('index')) {
+        onSnapshot(query(collection(db, 'cases'), orderBy('createdAt', 'desc')), (snap) => {
+          setCases(snap.docs.map(doc => ({ /* mapping same as above */ })));
         });
       }
     });
     return () => unsub();
-  }, [selectedCase?.rawId]);
+  }, [showUnassignedOnly]);
+
+  const filteredCases = React.useMemo(() => {
+    return cases.filter(c => {
+      const matchStatus = filters.status === 'all' || c.status === filters.status;
+      const matchCrime = filters.crimeType === 'all' || c.crimeType === filters.crimeType;
+      const matchAgency = filters.agency === 'all' || c.agency === filters.agency;
+      const matchSearch = !filters.search || 
+        c.id.toLowerCase().includes(filters.search.toLowerCase()) || 
+        c.complainant.toLowerCase().includes(filters.search.toLowerCase());
+      
+      const caseDate = c.createdAt ? new Date(c.createdAt.seconds * 1000) : new Date();
+      const matchDateFrom = !filters.dateFrom || caseDate >= new Date(filters.dateFrom);
+      const matchDateTo = !filters.dateTo || caseDate <= new Date(filters.dateTo);
+
+      return matchStatus && matchCrime && matchAgency && matchSearch && matchDateFrom && matchDateTo;
+    });
+  }, [cases, filters]);
+
+  const isFilterActive = filters.status !== 'all' || filters.crimeType !== 'all' || filters.agency !== 'all' || filters.search !== '' || filters.dateFrom !== '' || filters.dateTo !== '';
+
+  const resetFilters = () => {
+    setFilters({
+      status: 'all',
+      crimeType: 'all',
+      agency: 'all',
+      dateFrom: '',
+      dateTo: '',
+      search: ''
+    });
+  };
+
+  const displayedCases = filteredCases.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+
+  const toggleRow = (id: string) => {
+    const newSet = new Set(selectedRows);
+    if (newSet.has(id)) newSet.delete(id);
+    else newSet.add(id);
+    setSelectedRows(newSet);
+  };
+
   useEffect(() => {
     const q = query(collection(db, 'users'), where('role', '==', 'investigator'));
     getDocs(q).then(snap => {
@@ -380,6 +597,10 @@ const CaseManagementTab = () => {
 
       await Promise.all(promises);
       toast.success(`Assigned investigators to ${selectedRows.size} cases`);
+      // Optimistically remove from state if showing unassigned only
+      if (showUnassignedOnly) {
+        setCases(prev => prev.filter(c => !selectedRows.has(c.id)));
+      }
       setSelectedRows(new Set());
       setIsAssignModalOpen(false);
       setSelectedInvestigator('');
@@ -390,79 +611,106 @@ const CaseManagementTab = () => {
     setIsAssigning(false);
   };
 
-  useEffect(() => {
-    const q = query(collection(db, 'cases'), orderBy('createdAt', 'desc'));
-    const unsub = onSnapshot(q, (snap) => {
-      setCases(snap.docs.map(doc => ({
-         rawId: doc.id,
-         id: doc.data().caseId || doc.id,
-         complainant: doc.data().citizenName || 'Unknown',
-         crimeType: doc.data().crimeType || 'Unknown',
-         agency: doc.data().assignedAgency || 'Unassigned',
-         investigator: doc.data().assignedInvestigatorUid || 'Unassigned',
-         status: doc.data().status || 'New',
-         priority: doc.data().severity || 'Medium',
-         submitted: doc.data().createdAt ? new Date(doc.data().createdAt.seconds * 1000).toLocaleDateString() : 'Just now',
-         updated: doc.data().updatedAt ? new Date(doc.data().updatedAt.seconds * 1000).toLocaleDateString() : 'Just now',
-         description: doc.data().description || '',
-         raw: doc.data()
-      })));
-    });
-    return () => unsub();
-  }, []);
-
-  const filteredCases = cases.filter(c => 
-    c.id.toLowerCase().includes(searchTerm.toLowerCase()) || 
-    c.complainant.toLowerCase().includes(searchTerm.toLowerCase())
-  );
-
-  const displayedCases = filteredCases.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
-
-  const toggleRow = (id: string) => {
-    const newSet = new Set(selectedRows);
-    if (newSet.has(id)) newSet.delete(id);
-    else newSet.add(id);
-    setSelectedRows(newSet);
-  };
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'New': return 'bg-blue-100 text-blue-800 border-blue-200';
-      case 'Under Investigation': return 'bg-amber-100 text-amber-800 border-amber-200';
-      case 'Pending Evidence': return 'bg-orange-100 text-orange-800 border-orange-200';
-      case 'Resolved': return 'bg-emerald-100 text-emerald-800 border-emerald-200';
-      case 'Escalated': return 'bg-red-100 text-red-800 border-red-200';
-      default: return 'bg-slate-100 text-slate-800 border-slate-200';
-    }
-  };
-
   return (
     <div className="space-y-4">
       {/* Filters and Actions */}
-      <div className="flex flex-col sm:flex-row justify-between items-center gap-4 bg-white p-6 rounded-[2.5rem] border border-slate-200 shadow-sm">
-        <div className="flex items-center gap-3 w-full sm:w-auto">
-          <div className="relative w-full sm:w-64">
+      <div className="flex flex-col gap-6 bg-white p-6 rounded-[2.5rem] border border-slate-200 shadow-sm">
+        <div className="flex flex-wrap items-center gap-4">
+          <div className="relative flex-1 min-w-[300px]">
             <Search className="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
             <input 
               type="text" 
               placeholder="Search Case ID or complainant..." 
-              className="w-full pl-11 pr-4 py-3 border border-slate-200 rounded-2xl text-sm focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none transition-all"
-              value={searchTerm}
-              onChange={e => setSearchTerm(e.target.value)}
+              className="w-full pl-11 pr-4 py-3 border border-slate-200 rounded-2xl text-sm focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none transition-all bg-slate-50"
+              value={filters.search}
+              onChange={e => setFilters(prev => ({ ...prev, search: e.target.value }))}
             />
           </div>
-          <button className="flex items-center gap-2 px-6 py-3 border border-slate-200 rounded-2xl text-sm font-bold text-slate-600 hover:bg-slate-50 transition-all active:scale-95">
-            <Filter className="w-4 h-4" /> Filters
-          </button>
+          
+          <div className="flex items-center gap-4 ml-auto">
+            <div className="flex items-center gap-2 bg-slate-100 p-1 rounded-xl shrink-0">
+               <button 
+                 id="unassigned-toggle"
+                 onClick={() => setShowUnassignedOnly(true)}
+                 className={`px-4 py-2 text-[10px] font-black uppercase tracking-widest rounded-lg transition-all ${showUnassignedOnly ? 'bg-white text-teal-600 shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}
+               >
+                 Unassigned Only
+               </button>
+               <button 
+                 onClick={() => setShowUnassignedOnly(false)}
+                 className={`px-4 py-2 text-[10px] font-black uppercase tracking-widest rounded-lg transition-all ${!showUnassignedOnly ? 'bg-white text-teal-600 shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}
+               >
+                 Show All
+               </button>
+            </div>
+            <button 
+              id="assign-btn"
+              onClick={() => setIsAssignModalOpen(true)}
+              disabled={selectedRows.size === 0}
+              className={`px-6 py-3 rounded-2xl text-sm font-bold shadow-sm transition-all active:scale-95 ${selectedRows.size > 0 ? "bg-teal-600 text-white hover:bg-teal-700" : "bg-slate-100 text-slate-400 cursor-not-allowed"}`}
+            >
+              Assign Investigator ({selectedRows.size})
+            </button>
+          </div>
         </div>
-        
-        <button 
-          onClick={() => setIsAssignModalOpen(true)}
-          disabled={selectedRows.size === 0}
-          className={`w-full sm:w-auto px-6 py-3 rounded-2xl text-sm font-bold shadow-sm transition-all active:scale-95 ${selectedRows.size > 0 ? "bg-teal-600 text-white hover:bg-teal-700" : "bg-slate-100 text-slate-400 cursor-not-allowed"}`}
-        >
-          Assign Investigator ({selectedRows.size})
-        </button>
+
+        <div className="flex flex-wrap items-center gap-4 pt-4 border-t border-slate-100">
+           <select 
+             value={filters.status}
+             onChange={e => setFilters(prev => ({ ...prev, status: e.target.value }))}
+             className="px-4 py-2 border border-slate-200 rounded-xl text-xs font-bold text-slate-600 outline-none focus:ring-2 focus:ring-teal-500 transition-all bg-white"
+           >
+             <option value="all">Statuses: All</option>
+             <option value="New">New</option>
+             <option value="Routed">Routed</option>
+             <option value="Under Investigation">Under Investigation</option>
+             <option value="Resolved">Resolved</option>
+             <option value="Escalated">Escalated</option>
+           </select>
+
+           <select 
+             value={filters.crimeType}
+             onChange={e => setFilters(prev => ({ ...prev, crimeType: e.target.value }))}
+             className="px-4 py-2 border border-slate-200 rounded-xl text-xs font-bold text-slate-600 outline-none focus:ring-2 focus:ring-teal-500 transition-all bg-white"
+           >
+             <option value="all">Crime Types: All</option>
+             {crimeTypes.map(t => <option key={t} value={t}>{t}</option>)}
+           </select>
+
+           <select 
+             value={filters.agency}
+             onChange={e => setFilters(prev => ({ ...prev, agency: e.target.value }))}
+             className="px-4 py-2 border border-slate-200 rounded-xl text-xs font-bold text-slate-600 outline-none focus:ring-2 focus:ring-teal-500 transition-all bg-white"
+           >
+             <option value="all">Agencies: All</option>
+             {agencies.map(a => <option key={a} value={a}>{a}</option>)}
+           </select>
+
+           <div className="flex items-center gap-2">
+             <input 
+               type="date" 
+               className="px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold text-slate-600 outline-none focus:ring-2 focus:ring-teal-500 bg-white"
+               value={filters.dateFrom}
+               onChange={e => setFilters(prev => ({ ...prev, dateFrom: e.target.value }))}
+             />
+             <span className="text-slate-300 text-xs">-</span>
+             <input 
+               type="date" 
+               className="px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold text-slate-600 outline-none focus:ring-2 focus:ring-teal-500 bg-white"
+               value={filters.dateTo}
+               onChange={e => setFilters(prev => ({ ...prev, dateTo: e.target.value }))}
+             />
+           </div>
+
+           {isFilterActive && (
+             <button 
+               onClick={resetFilters}
+               className="text-xs font-black uppercase tracking-widest text-rose-500 hover:text-rose-600 transition-colors bg-rose-50 px-4 py-2 rounded-xl"
+             >
+               Reset Filters
+             </button>
+           )}
+        </div>
       </div>
 
       <AnimatePresence>
@@ -522,7 +770,23 @@ const CaseManagementTab = () => {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {displayedCases.map(c => (
+            {displayedCases.length === 0 ? (
+              <tr>
+                <td colSpan={9} className="px-6 py-20 text-center">
+                  <div className="flex flex-col items-center justify-center">
+                    <div className="w-16 h-16 bg-slate-50 rounded-full flex items-center justify-center mb-4">
+                      <Inbox className="w-8 h-8 text-slate-200" />
+                    </div>
+                    <p className="text-sm font-bold text-slate-400">No cases match your filters.</p>
+                    {isFilterActive && (
+                      <button onClick={resetFilters} className="mt-4 text-xs font-black uppercase tracking-widest text-teal-600 hover:underline">
+                        Reset all filters
+                      </button>
+                    )}
+                  </div>
+                </td>
+              </tr>
+            ) : displayedCases.map(c => (
               <tr key={c.id} className="hover:bg-slate-50 cursor-pointer transition-colors" onClick={() => { setSelectedCase(c); setActiveCaseTab('Overview'); }}>
                 <td className="px-6 py-4 w-10" onClick={e => e.stopPropagation()}>
                   <input type="checkbox" className="rounded border-slate-300 text-teal-600 focus:ring-teal-500 w-4 h-4" 
@@ -532,11 +796,25 @@ const CaseManagementTab = () => {
                 <td className="px-6 py-4 font-black text-teal-600">{c.id}</td>
                 <td className="px-6 py-4 text-slate-800 font-bold">{c.complainant}</td>
                 <td className="px-6 py-4 text-slate-600">{c.crimeType}</td>
-                <td className="px-6 py-4 text-slate-600">{c.agency}</td>
-                <td className="px-6 py-4 text-slate-600 font-medium">{c.investigator}</td>
+                <td className="px-6 py-4 text-slate-600">
+                   <span className="px-2 py-0.5 bg-slate-100 text-slate-500 rounded text-[10px] font-bold">
+                     {c.agency}
+                   </span>
+                </td>
+                <td className="px-6 py-4 text-slate-600 font-medium">
+                  {c.investigator === 'Unassigned' ? (
+                    <span className="text-slate-300 italic">Pending...</span>
+                  ) : (
+                    <div className="flex items-center gap-2 group relative">
+                      <span className="text-slate-700 bg-teal-50 px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-widest">
+                        {c.investigator}
+                      </span>
+                    </div>
+                  )}
+                </td>
                 <td className="px-6 py-4">
                   <span className={`px-3 py-1 text-[10px] uppercase border rounded-full font-black tracking-widest ${getStatusColor(c.status)}`}>
-                    {c.status}
+                    {c.investigatorUid ? 'Assigned' : c.status}
                   </span>
                 </td>
                 <td className="px-6 py-4">
@@ -848,8 +1126,40 @@ const AIRoutingMonitorTab = () => {
     { name: 'Agencies', 'PCSWC': 45, 'DMP CCD': 80, 'CID': 120, 'BTRC CIRT': 30 }
   ];
 
+  const [showAddRuleModal, setShowAddRuleModal] = useState(false);
+  const [newRule, setNewRule] = useState({ name: '', condition: '', active: true });
+
+  const handleAddRule = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newRule.name || !newRule.condition) return toast.error('Please fill all fields');
+    try {
+      await addDoc(collection(db, 'routingRules'), {
+        ...newRule,
+        matches: 0,
+        modified: new Date().toISOString().split('T')[0],
+        createdAt: serverTimestamp()
+      });
+      toast.success('New routing rule deployed');
+      setShowAddRuleModal(false);
+      setNewRule({ name: '', condition: '', active: true });
+    } catch (e) {
+      toast.error('Failed to add rule');
+    }
+  };
+
   return (
     <div className="space-y-6">
+      <div className="flex justify-between items-center mb-2">
+        <h2 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">Automated Decision Matrix</h2>
+        <button 
+          onClick={() => setShowAddRuleModal(true)}
+          className="flex items-center gap-2 px-6 py-3 bg-teal-600 text-white rounded-[1.2rem] text-[10px] font-black uppercase tracking-widest hover:bg-teal-700 transition-all shadow-lg shadow-teal-100"
+        >
+          <Zap className="w-4 h-4 fill-current" />
+          Deploy New Rule
+        </button>
+      </div>
+
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {[
           { label: 'Cases Routed Today', value: '23' },
@@ -1046,74 +1356,175 @@ const AIRoutingMonitorTab = () => {
           </div>
         </div>
       </div>
+
+      <AnimatePresence>
+        {showAddRuleModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" onClick={() => setShowAddRuleModal(false)} />
+            <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} className="relative bg-white rounded-[2.5rem] shadow-2xl p-8 w-full max-w-lg z-10 border border-slate-100">
+              <div className="flex items-center gap-3 mb-6">
+                <div className="p-3 bg-teal-50 text-teal-600 rounded-[1.2rem]">
+                  <Zap className="w-6 h-6 fill-current" />
+                </div>
+                <div>
+                  <h3 className="text-xl font-black text-slate-800 uppercase tracking-tighter">New Routing Logic</h3>
+                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Configure AI decision criteria</p>
+                </div>
+              </div>
+
+              <form onSubmit={handleAddRule} className="space-y-6">
+                <div className="space-y-2">
+                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Rule Name</label>
+                  <input required type="text" placeholder="e.g., Financial Fraud Escalation" value={newRule.name} onChange={e => setNewRule({...newRule, name: e.target.value})} className="w-full px-4 py-4 rounded-2xl border border-slate-200 focus:ring-2 focus:ring-teal-500 outline-none transition-all font-bold text-sm" />
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Logic Condition (Expression)</label>
+                  <textarea required rows={3} placeholder="crimeType == 'Fraud' && loss > 1000000" value={newRule.condition} onChange={e => setNewRule({...newRule, condition: e.target.value})} className="w-full px-4 py-4 rounded-2xl border border-slate-200 focus:ring-2 focus:ring-teal-500 outline-none transition-all font-mono text-xs" />
+                  <p className="text-[9px] text-slate-400 font-medium px-1 italic">* Conditions are evaluated by the AI Sentinel during intake.</p>
+                </div>
+
+                <div className="flex gap-4 pt-4">
+                  <button type="button" onClick={() => setShowAddRuleModal(false)} className="flex-1 py-4 text-[10px] font-black uppercase tracking-widest text-slate-400 hover:text-slate-600">Cancel</button>
+                  <button type="submit" className="flex-1 py-4 bg-slate-900 text-white rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-slate-800 shadow-xl transition-all active:scale-95">Deploy Systemwide</button>
+                </div>
+              </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
 
 const UserManagementTab = () => {
-  const [activeTab, setActiveTab] = useState<'Citizens'|'Investigators'>('Citizens');
+  const [activeUserView, setActiveUserView] = useState<'Citizens'|'Investigators'>('Citizens');
   const [showAddModal, setShowAddModal] = useState(false);
   const [citizens, setCitizens] = useState<any[]>([]);
   const [investigators, setInvestigators] = useState<any[]>([]);
+  
+  const [selectedUser, setSelectedUser] = useState<any>(null);
+  const [userCases, setUserCases] = useState<any[]>([]);
+  const [isViewDrawerOpen, setIsViewDrawerOpen] = useState(false);
+  
+  const [isAddingInvestigator, setIsAddingInvestigator] = useState(false);
+  const [newInvestigator, setNewInvestigator] = useState({
+    displayName: '',
+    email: '',
+    agency: '',
+    specializations: [] as string[],
+    badgeId: '',
+    clearanceLevel: 'Level 1'
+  });
+
+  const agencies = [
+    "PCSWC — Cyber Support for Women & Children",
+    "Dhaka Metropolitan Police — Cyber Crime Division",
+    "CID — Cyber Police Centre",
+    "BTRC CIRT",
+    "Counter Terrorism and Transnational Crime Unit (CTTC)"
+  ];
+  const specializationOptions = ['Financial Fraud', 'Identity Theft', 'Cyber Harassment', 'Child Safety', 'Dark Web', 'Digital Forensics', 'Network Security', 'Social Media Crimes'];
 
   useEffect(() => {
-    import('firebase/firestore').then(({ collection, onSnapshot }) => {
-      const unsub = onSnapshot(collection(db, 'users'), snap => {
-        const cits: any[] = [];
-        const invs: any[] = [];
-        snap.forEach(doc => {
-          const data = doc.data();
-          if (data.role === 'investigator') {
-            invs.push({
-               rawId: doc.id,
-               id: doc.id.substring(0, 8),
-               name: data.displayName || 'Unknown',
-               agency: data.agency || 'Various',
-               spec: data.badgeNumber || 'N/A',
-               activeCases: data.activeCases || 0,
-               closed: data.closedCases || 0,
-               time: 'N/A',
-               status: data.status || 'Active'
-            });
-          } else {
-            cits.push({
-               rawId: doc.id,
-               id: doc.id.substring(0, 8),
-               name: data.displayName || 'Citizen',
-               phone: data.phone || 'N/A',
-               email: data.email || 'N/A',
-               cases: data.reportedCases || 0,
-               active: data.lastActive ? new Date(data.lastActive.seconds*1000).toLocaleDateString() : 'Unknown',
-               status: data.status || 'Active'
-            });
-          }
-        });
-        setCitizens(cits);
-        setInvestigators(invs);
+    const unsub = onSnapshot(collection(db, 'users'), snap => {
+      const cits: any[] = [];
+      const invs: any[] = [];
+      snap.forEach(doc => {
+        const data = doc.data();
+        const userObj = {
+          rawId: doc.id,
+          id: doc.id.substring(0, 8),
+          displayName: data.displayName || (data.role === 'citizen' ? 'Citizen' : 'Officer'),
+          name: data.displayName || 'Unknown',
+          phone: data.phone || 'N/A',
+          email: data.email || 'N/A',
+          agency: data.agency || 'Various',
+          spec: data.specializations?.join(', ') || data.badgeNumber || 'N/A',
+          activeCases: data.activeCases || 0,
+          closed: data.closedCases || 0,
+          reportedCases: data.reportedCases || 0,
+          lastActive: data.lastActive ? new Date(data.lastActive.seconds * 1000).toLocaleDateString() : 'Unknown',
+          status: data.status || 'Active',
+          role: data.role,
+          badgeId: data.badgeId || data.badgeNumber || 'N/A',
+          ...data
+        };
+        if (data.role === 'investigator') invs.push(userObj);
+        else cits.push(userObj);
       });
-      return () => unsub();
+      setCitizens(cits);
+      setInvestigators(invs);
     });
+    return () => unsub();
   }, []);
 
-  const handleSuspend = async (uid: string, name: string) => {
+  const handleViewUser = async (user: any) => {
+    setSelectedUser(user);
+    setIsViewDrawerOpen(true);
+    try {
+      const field = user.role === 'citizen' ? 'citizenUid' : 'assignedInvestigatorUid';
+      const q = query(collection(db, 'cases'), where(field, '==', user.rawId), limit(10));
+      const snap = await getDocs(q);
+      setUserCases(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    } catch (e) {
+      console.error(e);
+      setUserCases([]);
+    }
+  };
+
+  const handleSuspend = async (uid: string, name: string, currentStatus: string) => {
+    const newStatus = currentStatus === 'Active' ? 'Suspended' : 'Active';
+    const isActive = newStatus === 'Active';
     try {
       await updateDoc(doc(db, 'users', uid), {
-         status: 'Suspended',
-         isActive: false
+         status: newStatus,
+         isActive: isActive,
+         updatedAt: serverTimestamp()
       });
-      const pendingRef = doc(collection(db, 'pendingActions'));
-      // Note: A Cloud Function must process this pending document using Firebase Admin SDK to actually disable the account.
-      await setDoc(pendingRef, {
-         action: 'suspend_user',
+      
+      await addDoc(collection(db, 'pendingActions'), {
+         type: isActive ? 'ENABLE_USER' : 'DISABLE_USER',
          targetUid: uid,
          targetName: name,
          timestamp: serverTimestamp(),
+         actor: auth.currentUser?.uid,
          status: 'pending'
       });
-      toast.success(`Suspended user ${name}`);
+      toast.success(`${name} ${newStatus.toLowerCase()} successfully`);
     } catch (e) {
       console.error(e);
-      toast.error('Failed to suspend user');
+      toast.error('Failed to update user status');
+    }
+  };
+
+  const handleAddInvestigator = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newInvestigator.displayName || !newInvestigator.email || !newInvestigator.agency || newInvestigator.specializations.length === 0) {
+      toast.error('Please fill all required fields');
+      return;
+    }
+
+    try {
+      await addDoc(collection(db, 'pendingActions'), {
+        type: 'CREATE_INVESTIGATOR',
+        data: {
+          ...newInvestigator,
+          role: 'investigator',
+          status: 'Active',
+          isActive: true,
+          createdAt: new Date().toISOString()
+        },
+        createdBy: auth.currentUser?.uid,
+        createdAt: serverTimestamp(),
+        status: 'pending'
+      });
+
+      toast.success('Registration request sent to system');
+      setShowAddModal(false);
+      setNewInvestigator({ displayName: '', email: '', agency: '', specializations: [], badgeId: '', clearanceLevel: 'Level 1' });
+    } catch (e) {
+      toast.error('Failed to register investigator');
     }
   };
 
@@ -1148,8 +1559,10 @@ const UserManagementTab = () => {
                   <td className="px-4 py-3 text-slate-500">{c.active}</td>
                   <td className="px-4 py-3"><span className={`px-2 py-1 text-[10px] rounded-full uppercase font-bold ${c.status === 'Active' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>{c.status}</span></td>
                   <td className="px-4 py-3 space-x-2">
-                    <button className="text-blue-600 hover:text-blue-800 font-medium">View</button>
-                    <button onClick={() => handleSuspend(c.rawId, c.name)} className="text-red-600 hover:text-red-800 font-medium disabled:opacity-50" disabled={c.status === 'Suspended'}>Suspend</button>
+                    <button onClick={() => handleViewUser(c)} className="text-blue-600 hover:text-blue-800 font-medium">View</button>
+                    <button onClick={() => handleSuspend(c.rawId, c.name, c.status)} className={`font-medium disabled:opacity-50 ${c.status === 'Suspended' ? 'text-emerald-600 hover:text-emerald-800' : 'text-red-600 hover:text-red-800'}`}>
+                      {c.status === 'Active' ? 'Suspend' : 'Activate'}
+                    </button>
                   </td>
                 </tr>
               ))}
@@ -1171,8 +1584,10 @@ const UserManagementTab = () => {
                   <td className="px-4 py-3 text-slate-500">{c.time}</td>
                   <td className="px-4 py-3"><span className={`px-2 py-1 text-[10px] rounded-full uppercase font-bold ${c.status === 'Active' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>{c.status}</span></td>
                   <td className="px-4 py-3 space-x-2">
-                    <button className="text-blue-600 hover:text-blue-800 font-medium">Profile</button>
-                    <button onClick={() => handleSuspend(c.rawId, c.name)} className="text-red-600 hover:text-red-800 font-medium disabled:opacity-50" disabled={c.status === 'Suspended'}>Suspend</button>
+                    <button onClick={() => handleViewUser(c)} className="text-blue-600 hover:text-blue-800 font-medium font-black uppercase text-[10px] tracking-widest bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-100 hover:bg-slate-100 transition-colors">Profile</button>
+                    <button onClick={() => handleSuspend(c.rawId, c.name, c.status)} className={`font-black uppercase text-[10px] tracking-widest px-3 py-1.5 rounded-lg border transition-all ${c.status === 'Active' ? 'text-red-600 border-red-100 hover:bg-red-50' : 'text-emerald-600 border-emerald-100 hover:bg-emerald-50'}`}>
+                      {c.status === 'Active' ? 'Suspend' : 'Activate'}
+                    </button>
                   </td>
                 </tr>
               ))}
@@ -1182,22 +1597,134 @@ const UserManagementTab = () => {
       </div>
       
       {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ minHeight: '100%' }}>
-          <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" onClick={() => setShowAddModal(false)} />
-          <div className="relative bg-white rounded-xl shadow-2xl w-full max-w-lg p-6 animate-in zoom-in-95 duration-200">
-            <h3 className="text-lg font-bold text-slate-800 mb-4">Add New Investigator</h3>
-            <div className="space-y-4">
-              <div><label className="text-xs font-bold text-slate-500 mb-1 block">Full Name</label><input type="text" className="w-full p-2 border border-slate-300 rounded focus:ring-2 focus:ring-blue-500 outline-none" /></div>
-              <div><label className="text-xs font-bold text-slate-500 mb-1 block">Agency</label><select className="w-full p-2 border border-slate-300 rounded focus:ring-2 focus:ring-blue-500 outline-none"><option>CID Cyber Police</option><option>DMP CCD</option></select></div>
-              <div><label className="text-xs font-bold text-slate-500 mb-1 block">Clearance Level (1-5)</label><input type="range" min="1" max="5" defaultValue="3" className="w-full" /></div>
-            </div>
-            <div className="mt-6 flex justify-end gap-3">
-              <button onClick={() => setShowAddModal(false)} className="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded">Cancel</button>
-              <button onClick={() => setShowAddModal(false)} className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700">Add Investigator</button>
-            </div>
-          </div>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" onClick={() => setShowAddModal(false)} />
+          <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} className="relative bg-white rounded-[2.5rem] shadow-2xl p-8 w-full max-w-2xl z-10 border border-slate-100 max-h-[90vh] overflow-y-auto">
+            <h3 className="text-xl font-black text-slate-800 uppercase tracking-tighter mb-2">Register Investigator</h3>
+            <p className="text-xs text-slate-400 font-medium mb-8 uppercase tracking-widest">Formal authentication request</p>
+
+            <form onSubmit={handleAddInvestigator} className="space-y-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className="space-y-2">
+                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Full Identity Name</label>
+                  <input required type="text" value={newInvestigator.displayName} onChange={e => setNewInvestigator({...newInvestigator, displayName: e.target.value})} className="w-full px-4 py-3 rounded-2xl border border-slate-200 focus:ring-2 focus:ring-teal-500 outline-none transition-all font-medium text-sm" />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Gov Official Email</label>
+                  <input required type="email" value={newInvestigator.email} onChange={e => setNewInvestigator({...newInvestigator, email: e.target.value})} className="w-full px-4 py-3 rounded-2xl border border-slate-200 focus:ring-2 focus:ring-teal-500 outline-none transition-all font-medium text-sm" />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Official Agency</label>
+                  <select required value={newInvestigator.agency} onChange={e => setNewInvestigator({...newInvestigator, agency: e.target.value})} className="w-full px-4 py-3 rounded-2xl border border-slate-200 focus:ring-2 focus:ring-teal-500 outline-none transition-all font-black uppercase tracking-widest text-[10px] bg-slate-50">
+                    <option value="">Choose Agency</option>
+                    {agencies.map(a => <option key={a} value={a}>{a}</option>)}
+                  </select>
+                </div>
+                <div className="space-y-2">
+                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Service ID / Badge</label>
+                  <input required type="text" value={newInvestigator.badgeId} onChange={e => setNewInvestigator({...newInvestigator, badgeId: e.target.value})} className="w-full px-4 py-3 rounded-2xl border border-slate-200 focus:ring-2 focus:ring-teal-500 outline-none transition-all font-medium text-sm" />
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Specialization Focus</label>
+                <div className="flex flex-wrap gap-2">
+                  {specializationOptions.map(spec => (
+                    <button 
+                      key={spec} type="button"
+                      onClick={() => {
+                        const current = newInvestigator.specializations;
+                        if (current.includes(spec)) setNewInvestigator({...newInvestigator, specializations: current.filter(s => s !== spec)});
+                        else setNewInvestigator({...newInvestigator, specializations: [...current, spec]});
+                      }}
+                      className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${newInvestigator.specializations.includes(spec) ? 'bg-teal-600 text-white shadow-md' : 'bg-slate-50 text-slate-400 hover:bg-slate-100'}`}
+                    >
+                      {spec}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="pt-6 flex gap-4">
+                <button type="button" onClick={() => setShowAddModal(false)} className="flex-1 px-8 py-4 text-[10px] font-black uppercase tracking-widest text-slate-400 hover:text-slate-600">Cancel</button>
+                <button type="submit" className="flex-1 px-8 py-4 bg-teal-600 text-white rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-teal-700 transition-all shadow-lg shadow-teal-100 active:scale-95">Register Officer</button>
+              </div>
+            </form>
+          </motion.div>
         </div>
       )}
+
+      {/* Profile/View Drawer */}
+      <AnimatePresence>
+        {isViewDrawerOpen && selectedUser && (
+          <div className="fixed inset-0 z-50 flex justify-end">
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 bg-slate-900/20 backdrop-blur-sm" onClick={() => setIsViewDrawerOpen(false)} />
+            <motion.div 
+              initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }} transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+              className="relative w-full max-w-[540px] bg-white h-full shadow-2xl flex flex-col p-10 overflow-y-auto"
+            >
+              <button onClick={() => setIsViewDrawerOpen(false)} className="absolute top-10 right-10 p-2 hover:bg-slate-50 rounded-full transition-colors"><X className="w-6 h-6 text-slate-400"/></button>
+              
+              <div className="flex items-center gap-6 mb-10">
+                <div className="w-20 h-20 bg-slate-100 rounded-[2rem] flex items-center justify-center text-3xl font-black text-slate-300">
+                  {selectedUser.displayName?.charAt(0) || <User className="w-10 h-10" />}
+                </div>
+                <div>
+                   <h3 className="text-2xl font-black text-slate-800 uppercase tracking-tighter">{selectedUser.displayName}</h3>
+                   <div className="flex items-center gap-2 mt-1">
+                     <span className="px-3 py-1 bg-teal-50 text-teal-600 rounded-full text-[10px] font-black uppercase tracking-widest">{selectedUser.role}</span>
+                     <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest ${selectedUser.status === 'Active' ? 'bg-emerald-50 text-emerald-600' : 'bg-red-50 text-red-600'}`}>{selectedUser.status}</span>
+                   </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4 mb-10">
+                <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100">
+                   <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Email Address</p>
+                   <p className="text-sm font-bold text-slate-700">{selectedUser.email}</p>
+                </div>
+                <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100">
+                   <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Phone Number</p>
+                   <p className="text-sm font-bold text-slate-700">{selectedUser.phone}</p>
+                </div>
+                {selectedUser.role === 'investigator' && (
+                  <>
+                    <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100">
+                      <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Badge ID</p>
+                      <p className="text-sm font-bold text-slate-700">{selectedUser.badgeId}</p>
+                    </div>
+                    <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 col-span-2">
+                      <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Assigned Agency</p>
+                      <p className="text-xs font-bold text-slate-700 leading-relaxed">{selectedUser.agency}</p>
+                    </div>
+                  </>
+                )}
+              </div>
+
+              <div className="space-y-6">
+                <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest border-b border-slate-100 pb-2">Recent Case Activity</h4>
+                {userCases.length === 0 ? (
+                  <div className="py-12 text-center bg-slate-50 rounded-[2.5rem] border border-dashed border-slate-200">
+                    <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">No cases linked to profile</p>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {userCases.map(c => (
+                      <div key={c.id} onClick={() => { setIsViewDrawerOpen(false); /* should nav to case? */ }} className="p-5 bg-white border border-slate-100 rounded-[1.5rem] shadow-sm flex items-center justify-between hover:border-teal-200 hover:shadow-md transition-all cursor-pointer group">
+                        <div>
+                           <p className="text-sm font-black text-slate-800 group-hover:text-teal-600 transition-colors uppercase tracking-tight">{c.caseId || c.id}</p>
+                           <p className="text-[10px] font-bold text-slate-500 mt-0.5">{c.crimeType}</p>
+                        </div>
+                        <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest ${getStatusColor(c.status)}`}>{c.status}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

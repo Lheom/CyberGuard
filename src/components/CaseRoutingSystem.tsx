@@ -4,13 +4,20 @@ import {
   Activity, CheckCircle2, AlertTriangle, ShieldCheck, 
   ChevronRight, ArrowRight, Filter, Settings, FileText,
   Search, ShieldAlert, Cpu, Share2, List, MoreVertical,
-  X, AlertCircle, Shield, Briefcase
+  X, AlertCircle, Shield, Briefcase, RotateCcw, Zap, Info
 } from 'lucide-react';
 import { 
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, 
   Legend as RechartsLegend, Cell, AreaChart, Area
 } from 'recharts';
 import { toast } from 'sonner';
+import { db } from '../firebase';
+import { 
+  collection, query, where, onSnapshot, doc, 
+  updateDoc, deleteDoc, addDoc, serverTimestamp, 
+  getDoc, writeBatch, orderBy, limit 
+} from 'firebase/firestore';
+import { formatDistanceToNow } from 'date-fns';
 
 /**
  * CaseRoutingSystem Module
@@ -128,16 +135,50 @@ interface CaseRoutingSystemProps {
 
 // --- ADMIN VIEW ---
 const AdminView = () => {
-  const [allDecisions, setAllDecisions] = useState(MOCK_DECISIONS);
-  const [feed, setFeed] = useState(allDecisions.slice(0, 3));
-  const [reroutes, setReroutes] = useState(MOCK_REROUTES);
+  const [allDecisions, setAllDecisions] = useState<any[]>([]);
+  const [feed, setFeed] = useState<any[]>([]);
+  const [reroutes, setReroutes] = useState<any[]>([]);
   const [selectedCase, setSelectedCase] = useState<any>(null);
   const [showOverrideModal, setShowOverrideModal] = useState(false);
   const [showRuleModal, setShowRuleModal] = useState(false);
-  const [toastMsg, setToastMsg] = useState('');
+  const [isProcessing, setIsProcessing] = useState<string | null>(null);
+  
+  // Rejection Modal State
+  const [showRejectModal, setShowRejectModal] = useState(false);
+  const [rejectId, setRejectId] = useState('');
+  const [rejectReason, setRejectReason] = useState('');
+
+  // Fetch real reroute requests
+  useEffect(() => {
+    const q = query(
+      collection(db, 'rerouteRequests'), 
+      where('status', '==', 'Pending'),
+      orderBy('createdAt', 'desc')
+    );
+    const unsub = onSnapshot(q, (snap) => {
+      setReroutes(snap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+    });
+    return () => unsub();
+  }, []);
+
+  // Fetch routing decisions
+  useEffect(() => {
+    const q = query(
+      collection(db, 'routingDecisions'), 
+      orderBy('routingTimestamp', 'desc'),
+      limit(50)
+    );
+    const unsub = onSnapshot(q, (snap) => {
+      const data = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      setAllDecisions(data);
+      if (feed.length === 0) setFeed(data.slice(0, 3));
+    });
+    return () => unsub();
+  }, []);
 
   // Live feed rotation
   useEffect(() => {
+    if (allDecisions.length < 3) return;
     let i = 3;
     const interval = setInterval(() => {
       setFeed(prev => {
@@ -145,23 +186,117 @@ const AdminView = () => {
         i++;
         return next;
       });
-    }, 6000);
-    return () => clearInterval(interval);
+    }, 8000);
+    return () => interval;
   }, [allDecisions]);
 
-  const fireToast = (msg: string) => {
-    setToastMsg(msg);
-    setTimeout(() => setToastMsg(''), 3000);
+  const handleApproveReroute = async (req: any) => {
+    setIsProcessing(req.id);
+    const batch = writeBatch(db);
+
+    try {
+      // 1. Update Reroute Request
+      batch.update(doc(db, 'rerouteRequests', req.id), {
+        status: 'Approved',
+        approvedAt: serverTimestamp(),
+        approvedBy: 'Admin'
+      });
+
+      // 2. Update Case
+      batch.update(doc(db, 'cases', req.caseRawId || req.caseId), {
+        assignedAgency: req.targetAgency,
+        status: 'Routed', // Reset to routed status for new agency to pick up
+        updatedAt: serverTimestamp()
+      });
+
+      // 3. Update routingDecision document (optional but good for tracking)
+      const decisionRef = doc(db, 'routingDecisions', req.caseId);
+      const decisionSnap = await getDoc(decisionRef);
+      if (decisionSnap.exists()) {
+        batch.update(decisionRef, {
+          isOverridden: true,
+          assignedAgency: req.targetAgency,
+          overrideHistory: (decisionSnap.data().overrideHistory || []).concat({
+            from: req.currentAgency,
+            to: req.targetAgency,
+            timestamp: new Date().toISOString(),
+            reason: req.reason,
+            type: 'Investigator Request Approval'
+          })
+        });
+      }
+
+      // 4. Create Audit Log
+      batch.set(doc(collection(db, 'auditLogs')), {
+        action: 'REROUTE_APPROVED',
+        targetId: req.caseId,
+        actor: 'Admin',
+        timestamp: serverTimestamp(),
+        details: `Re-route for case ${req.caseId} from ${req.currentAgency} to ${req.targetAgency} approved.`
+      });
+
+      // 5. Notifications
+      const { createNotification } = await import('../lib/notifications');
+      // For investigators who requested
+      if (req.investigatorUid) {
+        await createNotification(req.investigatorUid, {
+          type: 'reroute_approved',
+          title: 'Re-route Approved',
+          message: `Your re-route request for case ${req.caseId} has been approved.`,
+          caseId: req.caseId
+        });
+      }
+
+      await batch.commit();
+      
+      // Success Confirmation Feedback
+      toast.success(
+        <div className="flex flex-col gap-1">
+          <span className="font-bold">Re-route Approved</span>
+          <span className="text-xs opacity-90">{req.caseId} moved to {req.targetAgency}</span>
+        </div>
+      );
+    } catch (e) {
+      console.error(e);
+      toast.error('Failed to process approval');
+    }
+    setIsProcessing(null);
   };
 
-  const handleApproveReroute = (reqId: string) => {
-    fireToast(`Re-route Approved for ${reqId}`);
-    setReroutes(prev => prev.filter(r => r.caseId !== reqId));
-  };
+  const handleRejectReroute = async () => {
+    if (!rejectReason) {
+      toast.error('Please provide a reason for rejection');
+      return;
+    }
+    const reqId = rejectId;
+    setIsProcessing(reqId);
+    try {
+      const reqDoc = reroutes.find(r => r.id === reqId);
+      
+      await updateDoc(doc(db, 'rerouteRequests', reqId), {
+        status: 'Rejected',
+        rejectionReason: rejectReason,
+        rejectedAt: serverTimestamp(),
+        rejectedBy: 'Admin'
+      });
 
-  const handleRejectReroute = (reqId: string) => {
-    fireToast('Re-route Rejected');
-    setReroutes(prev => prev.filter(r => r.caseId !== reqId));
+      const { createNotification } = await import('../lib/notifications');
+      if (reqDoc?.investigatorUid) {
+        await createNotification(reqDoc.investigatorUid, {
+          type: 'reroute_rejected',
+          title: 'Re-route Rejected',
+          message: `Re-route for ${reqDoc.caseId} was rejected. Reason: ${rejectReason}`,
+          caseId: reqDoc.caseId
+        });
+      }
+
+      toast.info('Re-route request rejected');
+      setShowRejectModal(false);
+      setRejectReason('');
+    } catch (e) {
+      toast.error('Failed to reject request');
+    }
+    setIsProcessing(null);
   };
 
   const handleFlagCase = (caseId: string) => {
@@ -250,23 +385,54 @@ const AdminView = () => {
             </h4>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <AnimatePresence>
-                {reroutes.map((req, i) => (
-                  <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95 }} key={req.caseId} className="bg-amber-50/50 p-6 rounded-3xl border border-amber-100 flex flex-col justify-between">
+                {reroutes.length === 0 ? (
+                  <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="col-span-full py-12 flex flex-col items-center justify-center bg-slate-50/50 rounded-3xl border border-dashed border-slate-200">
+                    <div className="w-12 h-12 bg-white rounded-full flex items-center justify-center mb-3 shadow-sm">
+                      <Inbox className="w-6 h-6 text-slate-300" />
+                    </div>
+                    <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Queue Clear</p>
+                    <p className="text-[10px] text-slate-300 mt-1">No pending re-route requests.</p>
+                  </motion.div>
+                ) : reroutes.map((req, i) => (
+                  <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} key={req.id} className="bg-amber-50/50 p-6 rounded-3xl border border-amber-100 flex flex-col justify-between shadow-sm hover:shadow-md transition-all">
                      <div className="space-y-4">
                        <div className="flex items-center justify-between">
                          <span className="text-sm font-black text-slate-800">{req.caseId}</span>
                          <span className={`text-[10px] font-black px-2 py-1 rounded-md uppercase ${req.flagCount >= 3 ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700'}`}>
-                           {req.flagCount} Inv. Flags
+                           {req.flagCount || 1} Inv. Flags
                          </span>
                        </div>
                        <div className="flex items-center gap-2 text-xs font-bold text-slate-600">
-                         <span className="line-through opacity-60">{req.currentAgency}</span> <ArrowRight className="w-3 h-3 text-slate-400" /> <span className="text-teal-700">{req.targetAgency}</span>
+                         <span className="bg-white px-2 py-1 rounded border border-slate-100 line-through opacity-60">{req.currentAgency}</span> 
+                         <ArrowRight className="w-3 h-3 text-slate-400 shrink-0" /> 
+                         <span className="bg-teal-50 px-2 py-1 rounded border border-teal-100 text-teal-700">{req.targetAgency}</span>
                        </div>
-                       <p className="text-xs text-slate-600 italic bg-white p-3 rounded-xl border border-white/40">"{req.reason}"</p>
+                       <p className="text-xs text-slate-600 italic bg-white/80 p-4 rounded-2xl border border-white leading-relaxed">
+                         <span className="text-slate-400 not-italic block mb-1 text-[9px] font-black uppercase tracking-widest">Reason for transfer</span>
+                         "{req.reason}"
+                       </p>
                      </div>
                      <div className="flex gap-3 mt-6">
-                        <button onClick={() => handleApproveReroute(req.caseId)} className="flex-1 bg-teal-600 text-white font-black uppercase tracking-widest text-[10px] py-3 rounded-2xl hover:bg-teal-700 hover:scale-105 transition-all">APPROVE</button>
-                        <button onClick={() => handleRejectReroute(req.caseId)} className="flex-1 bg-transparent border-2 border-red-200 text-red-600 font-black uppercase tracking-widest text-[10px] py-3 rounded-2xl hover:bg-red-50 hover:border-red-300 transition-all">REJECT</button>
+                        <button 
+                          onClick={() => handleApproveReroute(req)} 
+                          disabled={isProcessing === req.id}
+                          className="flex-1 bg-teal-600 text-white font-black uppercase tracking-widest text-[10px] py-4 rounded-2xl hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all relative overflow-hidden group"
+                        >
+                          {isProcessing === req.id ? (
+                            <Activity className="w-4 h-4 animate-spin mx-auto" />
+                          ) : (
+                            <span className="flex items-center justify-center gap-2">
+                              <CheckCircle2 className="w-4 h-4" /> Approve
+                            </span>
+                          )}
+                        </button>
+                        <button 
+                          onClick={() => { setRejectId(req.id); setShowRejectModal(true); }} 
+                          disabled={isProcessing === req.id}
+                          className="flex-1 bg-white border-2 border-slate-200 text-slate-600 font-black uppercase tracking-widest text-[10px] py-4 rounded-2xl hover:bg-red-50 hover:border-red-200 hover:text-red-600 transition-all"
+                        >
+                          Reject
+                        </button>
                      </div>
                   </motion.div>
                 ))}
@@ -453,12 +619,52 @@ const AdminView = () => {
           </div>
         )}
 
-        {/* Global Toast */}
-        {toastMsg && (
-          <motion.div initial={{ opacity: 0, y: 50 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.9 }} className="fixed bottom-10 left-1/2 -translate-x-1/2 z-[100] px-6 py-3 bg-slate-900 text-white text-sm font-black uppercase tracking-widest rounded-full shadow-2xl">
-            {toastMsg}
-          </motion.div>
+        {/* Reject Modal */}
+        {showRejectModal && (
+          <div className="fixed inset-0 z-[110] flex items-center justify-center p-4">
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 bg-slate-900/60 backdrop-blur-md" onClick={() => setShowRejectModal(false)} />
+            <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} className="bg-white w-full max-w-md rounded-[2.5rem] p-8 shadow-2xl relative z-10 border border-slate-100 flex flex-col">
+              <div className="flex items-center gap-4 mb-6">
+                <div className="w-12 h-12 bg-rose-50 text-rose-500 rounded-2xl flex items-center justify-center shrink-0">
+                  <X className="w-6 h-6" />
+                </div>
+                <div>
+                  <h3 className="text-xl font-black text-slate-800 uppercase tracking-tighter">Reject Re-route</h3>
+                  <p className="text-xs text-slate-400 font-medium">Request from investigator will be dismissed.</p>
+                </div>
+              </div>
+
+              <div className="space-y-4 mb-8">
+                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Reason for Rejection</label>
+                <textarea 
+                  value={rejectReason}
+                  onChange={e => setRejectReason(e.target.value)}
+                  placeholder="e.g., Insufficient documentation, target agency at capacity, or routing logic verified correct."
+                  rows={4}
+                  className="w-full p-4 rounded-2xl border border-slate-200 focus:border-rose-500 focus:ring-4 focus:ring-rose-50 text-sm outline-none transition-all resize-none font-medium"
+                />
+              </div>
+
+              <div className="flex flex-col gap-3">
+                <button 
+                  onClick={handleRejectReroute}
+                  disabled={!rejectReason || isProcessing === rejectId}
+                  className="w-full py-4 bg-rose-500 text-white text-[10px] font-black uppercase tracking-widest rounded-2xl hover:bg-rose-600 transition-all shadow-lg shadow-rose-200 disabled:opacity-50"
+                >
+                  Confirm Rejection
+                </button>
+                <button 
+                  onClick={() => setShowRejectModal(false)}
+                  className="w-full py-4 text-[10px] font-black uppercase tracking-widest text-slate-400"
+                >
+                  Go Back
+                </button>
+              </div>
+            </motion.div>
+          </div>
         )}
+
+        {/* Global Toast Placeholder - Replaced by Sonner in parent but kept for compatibility if needed */}
       </AnimatePresence>
     </div>
   );
