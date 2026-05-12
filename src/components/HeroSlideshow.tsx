@@ -4,36 +4,7 @@ import { Play, Pause } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 
-const slides = [
-  {
-    image: "https://images.pexels.com/photos/5935792/pexels-photo-5935792.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1",
-    quote: "The longer you snooze, the more data you lose.",
-    tag: "Mobile Banking Fraud — bKash / Nagad",
-    accentColor: "#0EA5A0",
-    badgeLabel: "High Prevalence"
-  },
-  {
-    image: "https://images.pexels.com/photos/5926392/pexels-photo-5926392.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1",
-    quote: "They didn't hack the system. They hacked you.",
-    tag: "Phishing Attacks — Email & SMS",
-    accentColor: "#EF4444",
-    badgeLabel: "Critical Threat"
-  },
-  {
-    image: "https://images.pexels.com/photos/6964169/pexels-photo-6964169.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1",
-    quote: "One message changed everything. Silence only makes it worse.",
-    tag: "Social Media Blackmail — Facebook",
-    accentColor: "#F97316",
-    badgeLabel: "Rising Cases"
-  },
-  {
-    image: "https://images.pexels.com/photos/6963065/pexels-photo-6963065.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1",
-    quote: "Your NID in the wrong hands is more dangerous than a weapon.",
-    tag: "Identity Theft — NID & Personal Data",
-    accentColor: "#22C55E",
-    badgeLabel: "Severe Impact"
-  }
-];
+const slides: any[] = [];
 
 const HeroSlideshow: React.FC = () => {
   const [currentSlide, setCurrentSlide] = useState(0);
@@ -60,6 +31,8 @@ const HeroSlideshow: React.FC = () => {
       clearInterval(progressInterval);
     };
   }, [isPaused, currentSlide]);
+
+  if (slides.length === 0) return null;
 
   return (
     <div className="relative w-full rounded-2xl overflow-hidden mb-8 h-[240px] md:h-[280px] bg-card border border-border shadow-lg">

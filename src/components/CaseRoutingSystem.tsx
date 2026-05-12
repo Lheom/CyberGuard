@@ -25,83 +25,6 @@ import { formatDistanceToNow } from 'date-fns';
  * or Citizen Journey Stepper based on the role.
  */
 
-// --- MOCK DATA ---
-const MOCK_RULES = [
-  { id: 'PCSWC-R01', desc: 'Victim is female/minor + Cyber Harassment/CSAM', agency: 'PCSWC', matches: 342, accuracy: 98, active: true },
-  { id: 'CID-R03', desc: 'Financial fraud > 50,000 BDT + organized activity', agency: 'CID', matches: 215, accuracy: 94, active: true },
-  { id: 'DMP-CCD-02', desc: 'Identity theft/social media compromise in Dhaka area', agency: 'DMP CCD', matches: 189, accuracy: 91, active: true },
-  { id: 'BTRC-CIRT-01', desc: 'Telecom/Network infrastructure attack', agency: 'BTRC CIRT', matches: 12, accuracy: 100, active: true },
-  { id: 'CID-R05', desc: 'Crypto-currency scam > 10,000 BDT', agency: 'CID', matches: 45, accuracy: 88, active: true },
-  { id: 'PCSWC-R02', desc: 'Domestic violence online exploitation', agency: 'PCSWC', matches: 84, accuracy: 96, active: true },
-  { id: 'DMP-CCD-04', desc: 'Extortion via social media holding', agency: 'DMP CCD', matches: 112, accuracy: 89, active: true },
-  { id: 'GEN-R00', desc: 'Fallback unclassified assignment', agency: 'DMP CCD', matches: 15, accuracy: 40, active: false },
-];
-
-const MOCK_AGENCIES = [
-  { name: 'PCSWC', workload: 58, capacity: '52/90', activeCases: 52, avgRes: '4.2', trend: [12, 10, 15, 8, 14, 18, 12] },
-  { name: 'DMP CCD', workload: 71, capacity: '85/120', activeCases: 85, avgRes: '6.5', trend: [20, 22, 19, 25, 28, 24, 26] },
-  { name: 'CID', workload: 92, capacity: '110/120', activeCases: 110, avgRes: '8.1', trend: [30, 32, 35, 38, 40, 42, 45] },
-  { name: 'BTRC CIRT', workload: 34, capacity: '12/35', activeCases: 12, avgRes: '3.0', trend: [2, 1, 3, 2, 4, 1, 2] },
-];
-
-const MOCK_DECISIONS = [
-  {
-    caseId: "CF-2026-1021", crimeType: "Financial Fraud", severity: "High", victimProfile: "Male, 45",
-    agencyScores: [
-      { agency: "CID", score: 92, breakdown: { crime: 38, victim: 15, sev: 20, hist: 19, work: 0 } },
-      { agency: "DMP CCD", score: 65, breakdown: { crime: 20, victim: 15, sev: 15, hist: 15, work: 0 } }
-    ],
-    decision: "AUTO_ROUTED", assignedAgency: "CID", secondaryAgency: null, routingTimestamp: "2026-05-03 10:15 AM",
-    processingTimeMs: 1420, ruleTriggered: "CID-R03: Financial fraud > 50,000 BDT + organized activity",
-    confidenceScore: 92, isOverridden: false, adminFlags: [], submittedAt: "2026-05-03 10:00 AM"
-  },
-  {
-    caseId: "CF-2026-1020", crimeType: "Harassment", severity: "High", victimProfile: "Female, 22",
-    agencyScores: [
-      { agency: "PCSWC", score: 96, breakdown: { crime: 40, victim: 20, sev: 20, hist: 16, work: 0 } },
-      { agency: "DMP CCD", score: 55, breakdown: { crime: 25, victim: 10, sev: 15, hist: 5, work: 0 } }
-    ],
-    decision: "AUTO_ROUTED", assignedAgency: "PCSWC", secondaryAgency: null, routingTimestamp: "2026-05-03 09:42 AM",
-    processingTimeMs: 890, ruleTriggered: "PCSWC-R01: Victim is female/minor + Cyber Harassment/CSAM",
-    confidenceScore: 96, isOverridden: false, adminFlags: [], submittedAt: "2026-05-03 09:30 AM"
-  },
-  {
-    caseId: "CF-2026-1019", crimeType: "Identity Theft", severity: "Medium", victimProfile: "Male, 30",
-    agencyScores: [
-      { agency: "DMP CCD", score: 78, breakdown: { crime: 30, victim: 15, sev: 15, hist: 18, work: 0 } },
-      { agency: "CID", score: 71, breakdown: { crime: 25, victim: 15, sev: 15, hist: 16, work: 0 } }
-    ],
-    decision: "DUAL_FLAG", assignedAgency: "DMP CCD", secondaryAgency: "CID", routingTimestamp: "2026-05-03 09:15 AM",
-    processingTimeMs: 2150, ruleTriggered: "DMP-CCD-02: Identity theft/social media compromise in Dhaka area",
-    confidenceScore: 78, isOverridden: false, adminFlags: ["Workload overlap resolution applied"], submittedAt: "2026-05-03 09:00 AM"
-  },
-  {
-    caseId: "CF-2026-1018", crimeType: "Hacking (Personal)", severity: "Low", victimProfile: "Male, 55",
-    agencyScores: [
-      { agency: "DMP CCD", score: 62, breakdown: { crime: 20, victim: 10, sev: 10, hist: 22, work: 0 } },
-      { agency: "CID", score: 58, breakdown: { crime: 10, victim: 10, sev: 10, hist: 28, work: 0 } }
-    ],
-    decision: "MANUAL_REVIEW", assignedAgency: "Unassigned", secondaryAgency: null, routingTimestamp: "2026-05-03 08:30 AM",
-    processingTimeMs: 3400, ruleTriggered: "None below threshold",
-    confidenceScore: 62, isOverridden: false, adminFlags: ["Requires human verification"], submittedAt: "2026-05-03 08:00 AM"
-  },
-  {
-    caseId: "CF-2026-1017", crimeType: "Corporate Extortion", severity: "High", victimProfile: "Organization",
-    agencyScores: [
-      { agency: "CID", score: 82, breakdown: { crime: 35, victim: 15, sev: 15, hist: 17, work: 0 } },
-      { agency: "DMP CCD", score: 65, breakdown: { crime: 25, victim: 15, sev: 10, hist: 15, work: 0 } }
-    ],
-    decision: "FLAGGED", assignedAgency: "CID", secondaryAgency: null, routingTimestamp: "2026-05-03 07:45 AM",
-    processingTimeMs: 1800, ruleTriggered: "CID-R03",
-    confidenceScore: 82, isOverridden: true, overrideBy: "Admin01", adminFlags: [], submittedAt: "2026-05-03 07:30 AM"
-  }
-];
-
-const MOCK_REROUTES = [
-  { caseId: 'CF-2026-0902', currentAgency: 'DMP CCD', targetAgency: 'CID', flagCount: 3, investigators: ['INV-024', 'INV-088', 'INV-102'], reason: 'Clear signs of cross-border financial organized crime. Outside our jurisdiction.', crimeType: 'Financial Fraud', sev: 'High', days: 4 },
-  { caseId: 'CF-2026-0941', currentAgency: 'CID', targetAgency: 'PCSWC', flagCount: 2, investigators: ['INV-115', 'INV-042'], reason: 'Victim discovered to be a minor. Needs specialized handling.', crimeType: 'Extortion', sev: 'High', days: 2 }
-];
-
 // --- HELPERS ---
 const getDecisionColor = (decision: string) => {
   switch (decision) {
@@ -666,7 +589,7 @@ const AdminView = () => {
               <p className="text-xs text-slate-500 font-medium mb-8">Force a specific agency assignment for <strong>{selectedCase.caseId}</strong>. This bypasses the AI routing decision entirely.</p>
               
               <div className="space-y-4 mb-8">
-                {MOCK_AGENCIES.map((ag, i) => (
+                {agencyStats.map((ag, i) => (
                   <button key={i} onClick={() => {
                     setAllDecisions(prev => prev.map(d => d.caseId === selectedCase.caseId ? { ...d, assignedAgency: ag.name, decision: 'MANUAL_REVIEW', isOverridden: true } : d));
                     toast.success(`Case routed to ${ag.name}`);
@@ -693,7 +616,7 @@ const AdminView = () => {
                 <input type="text" placeholder="Rule Name (e.g., HIGH_VALUE_FRAUD)" className="w-full p-4 rounded-2xl border border-slate-200 outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-50" />
                 <select className="w-full p-4 rounded-2xl border border-slate-200 outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-50 text-slate-600 bg-white">
                   <option value="">Select Target Agency</option>
-                  {MOCK_AGENCIES.map(a => <option key={a.name} value={a.name}>{a.name}</option>)}
+                  {agencyStats.map(a => <option key={a.name} value={a.name}>{a.name}</option>)}
                 </select>
                 <textarea placeholder="Description or Logic Condition" rows={3} className="w-full p-4 rounded-2xl border border-slate-200 outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-50 resize-none"></textarea>
               </div>
@@ -892,7 +815,7 @@ const InvestigatorView = ({ caseId = "CF-2026-0891" }) => {
               const { createNotification } = await import('../lib/notifications');
               // Assuming there is an admin collection or querying for admins
               // We'll write to a known admin uid if present, else just a generic "admin" collection
-              // For now, we will create the notification against a dummy "admin" uid per mock.
+              // For now, we will create the notification against a dummy "admin" uid.
               await createNotification('admin', {
                  type: 'reroute_pending',
                  title: 'Reroute Pending',

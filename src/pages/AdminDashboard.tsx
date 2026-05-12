@@ -132,11 +132,11 @@ const AdminDashboard = () => {
 
       // Seed Routing Rules (Reference Data)
       const routingRules = [
-        { id: 'PCSWC-R01', desc: 'Victim is female/minor + Cyber Harassment/CSAM', agency: 'PCSWC — Cyber Support for Women & Children', matches: 342, accuracy: 98, active: true },
-        { id: 'CID-R03', desc: 'Financial fraud > 50,000 BDT + organized activity', agency: 'CID — Cyber Police Centre', matches: 215, accuracy: 94, active: true },
-        { id: 'DMP-CCD-02', desc: 'Identity theft/social media compromise in Dhaka area', agency: 'Dhaka Metropolitan Police — Cyber Crime Division', matches: 189, accuracy: 91, active: true },
-        { id: 'BTRC-CIRT-01', desc: 'Telecom/Network infrastructure attack', agency: 'BTRC CIRT', matches: 12, accuracy: 100, active: true },
-        { id: 'CID-R05', desc: 'Crypto-currency scam > 10,000 BDT', agency: 'CID — Cyber Police Centre', matches: 45, accuracy: 88, active: true },
+        { id: 'PCSWC-R01', name: 'PCSWC-R01', desc: 'Victim is female/minor + Cyber Harassment/CSAM', condition: 'crimeType == "Harassment" && gender == "female"', agency: 'PCSWC — Cyber Support for Women & Children', matches: 342, accuracy: 98, active: true },
+        { id: 'CID-R03', name: 'CID-R03', desc: 'Financial fraud > 50,000 BDT + organized activity', condition: 'crimeType == "Financial Fraud" && estimatedLoss > 50000', agency: 'CID — Cyber Police Centre', matches: 215, accuracy: 94, active: true },
+        { id: 'DMP-CCD-02', name: 'DMP-CCD-02', desc: 'Identity theft/social media compromise in Dhaka area', condition: 'crimeType == "Identity Theft" && location == "Dhaka"', agency: 'Dhaka Metropolitan Police — Cyber Crime Division', matches: 189, accuracy: 91, active: true },
+        { id: 'BTRC-CIRT-01', name: 'BTRC-CIRT-01', desc: 'Telecom/Network infrastructure attack', condition: 'crimeType == "Hacking"', agency: 'BTRC CIRT', matches: 12, accuracy: 100, active: true },
+        { id: 'CID-R05', name: 'CID-R05', desc: 'Crypto-currency scam > 10,000 BDT', condition: 'crimeType == "Financial Fraud" && tags.includes("crypto")', agency: 'CID — Cyber Police Centre', matches: 45, accuracy: 88, active: true },
       ];
 
       for (const rule of routingRules) {
@@ -149,13 +149,14 @@ const AdminDashboard = () => {
 
       // 1. Seed 15 Investigators with access levels 1-5
       const investigatorUids: string[] = [];
+      const investigatorData: any[] = [];
       for (let i = 0; i < 15; i++) {
         const agency = agencies[i % agencies.length];
         const level = (i % 5) + 1; // 1, 2, 3, 4, 5
         const invRef = doc(collection(db, 'users'));
         investigatorUids.push(invRef.id);
         
-        batch.set(invRef, {
+        const data = {
           displayName: `Officer ${faker?.person?.fullName() || 'Rafiqul Islam'}`,
           email: `officer${i+1}@cyberguard.gov.bd`,
           role: 'investigator',
@@ -164,12 +165,14 @@ const AdminDashboard = () => {
           accessLevel: level,
           status: 'Active',
           isActive: true,
-          activeCases: Math.floor(Math.random() * 5),
-          closedCases: Math.floor(Math.random() * 20),
+          activeCases: 0,
+          closedCases: 0,
           specializations: [crimeTypes[i % crimeTypes.length], crimeTypes[(i + 1) % crimeTypes.length]],
           createdAt: serverTimestamp(),
           lastActive: serverTimestamp(),
-        });
+        };
+        investigatorData.push({ id: invRef.id, ...data });
+        batch.set(invRef, data);
       }
 
       // 2. Seed 100 Cases distributed to agencies
@@ -191,7 +194,9 @@ const AdminDashboard = () => {
 
         // Some cases already assigned to the investigators we just created
         const isAssigned = status === "Under Investigation" && Math.random() > 0.3;
-        const investigatorUid = isAssigned ? investigatorUids[Math.floor(Math.random() * investigatorUids.length)] : null;
+        const invIdx = Math.floor(Math.random() * investigatorUids.length);
+        const investigatorUid = isAssigned ? investigatorUids[invIdx] : null;
+        const investigatorName = isAssigned ? investigatorData[invIdx].displayName : null;
 
         const caseRef = doc(collection(db, 'cases'));
         batch.set(caseRef, {
@@ -204,13 +209,17 @@ const AdminDashboard = () => {
           severity: confidenceScore > 85 ? 'High' : (confidenceScore > 65 ? 'Medium' : 'Low'),
           assignedAgency: assignedAgency,
           assignedInvestigatorUid: investigatorUid,
+          assignedInvestigatorName: investigatorName,
           routingDecision: { 
             confidenceScore, 
             decisionType, 
             routedAt: serverTimestamp(), 
             suggestedAgency: assignedAgency,
             ruleTriggered: routingRules[i % routingRules.length].id,
-            processingTimeMs: Math.floor(Math.random() * 1500) + 200
+            processingTimeMs: Math.floor(Math.random() * 1500) + 200,
+            agencyScores: [
+              { agency: assignedAgency, score: confidenceScore, breakdown: { crime: 35, victim: 15, sev: 20, hist: 15, work: 0 } }
+            ]
           },
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
@@ -600,19 +609,6 @@ const OverviewTab = () => {
     </div>
   );
 };
-
-const mockCases = Array.from({ length: 20 }).map((_, i) => ({
-  id: `CF-2026-${1000 + i}`,
-  complainant: ['Abdul Rahman', 'Fatima Begum', 'Kamrul Hasan', 'Sadia Islam', 'Tanvir Ahmed'][i % 5],
-  crimeType: ['Financial Fraud', 'Harassment', 'Identity Theft', 'Hacking', 'CSAM'][i % 5],
-  agency: ['CID Cyber Police', 'DMP CCD', 'PCSWC', 'BTRC CIRT', 'Unassigned'][i % 5],
-  investigator: ['Inv. Rahman', 'Inv. Sultana', 'Inv. Kabir', 'Pending', 'Pending'][i % 5],
-  status: ['New', 'Under Investigation', 'Pending Evidence', 'Resolved', 'Escalated'][i % 5],
-  priority: ['High', 'Medium', 'Low'][i % 3],
-  submitted: `2026-04-${(10 + i).toString().padStart(2, '0')}`,
-  updated: `2026-04-${(11 + i).toString().padStart(2, '0')}`,
-  description: 'Complainant reported unauthorized access to their primary email account followed by a transfer of 50,000 BDT from their mobile banking. Phishing link was clicked on a social media message. Immediate assistance requested to block further transactions and identify the perpetrator.'
-}));
 
 const CaseManagementTab = () => {
   const [cases, setCases] = useState<any[]>([]);
@@ -1278,15 +1274,7 @@ const AIRoutingMonitorTab = () => {
 
     const qRules = query(collection(db, 'routingRules'));
     const unsubRules = onSnapshot(qRules, snap => {
-      if (snap.empty) {
-        // Fallback or populate
-        setRules([
-          { id: 'mock-1', name: 'Financial Fraud Primary', condition: 'Crime Type = Financial Fraud', active: true, modified: '2026-04-01', matches: 342 },
-          { id: 'mock-2', name: 'CSAM Auto-Escalate', condition: 'Crime Type = CSAM', active: true, modified: '2026-03-15', matches: 84 },
-        ]);
-      } else {
-        setRules(snap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
-      }
+      setRules(snap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
     });
 
     return () => {
@@ -1482,9 +1470,7 @@ const AIRoutingMonitorTab = () => {
                       setRules(newRules);
                       
                       try {
-                        if (!rule.id.startsWith('mock')) {
-                          await updateDoc(doc(db, 'routingRules', rule.id), { active: newActive });
-                        }
+                        await updateDoc(doc(db, 'routingRules', rule.id), { active: newActive });
                         toast.success(`Rule ${rule.name} ${newActive ? 'enabled' : 'disabled'}`);
                       } catch (err) {
                         // Rollback
