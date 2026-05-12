@@ -36,8 +36,8 @@ const crimeTypes = [
 ];
 
 async function seedInvestigators() {
-  console.log('Seeding 20 investigators...');
-  for (let i = 0; i < 20; i++) {
+  console.log('Seeding 15 investigators...');
+  for (let i = 0; i < 15; i++) {
     const agency = agencies[i % agencies.length];
     const investigator = {
       displayName: faker.person.fullName(),
@@ -46,6 +46,7 @@ async function seedInvestigators() {
       agency: agency,
       badgeNumber: `INV-${faker.string.numeric(4)}`,
       badgeId: `INV-${faker.string.numeric(4)}`,
+      accessLevel: faker.number.int({ min: 1, max: 5 }),
       status: 'Active',
       activeCases: faker.number.int({ min: 0, max: 15 }),
       closedCases: faker.number.int({ min: 5, max: 50 }),
@@ -75,7 +76,7 @@ async function seedCases() {
     }
 
     const caseData = {
-      caseId: `DF-${new Date().getFullYear()}-${faker.string.alphanumeric(6).toUpperCase()}`,
+      caseId: `CF-${new Date().getFullYear()}-${faker.string.alphanumeric(6).toUpperCase()}`,
       citizenUid: `dummy_uid_${faker.string.numeric(5)}`,
       citizenName: faker.person.fullName(),
       citizenPhone: faker.phone.number(),

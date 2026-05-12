@@ -597,7 +597,7 @@ const ReportPage: React.FC<{ t: any; setActivePage: (page: string) => void; setC
         }
       }
 
-      const caseIdStr = "DF-" + new Date().getFullYear() + "-" + Math.random().toString(36).substr(2,4).toUpperCase();
+      const caseIdStr = "CF-" + new Date().getFullYear() + "-" + Math.random().toString(36).substr(2,4).toUpperCase();
       setGeneratedCaseId(caseIdStr);
 
       // 2. Upload Evidences first
@@ -708,7 +708,18 @@ const ReportPage: React.FC<{ t: any; setActivePage: (page: string) => void; setC
         isDeleted: false
       };
 
-      await addDoc(collection(db, 'cases'), caseData);
+      const caseRef = await addDoc(collection(db, 'cases'), caseData);
+
+      // Audit Log for submission
+      await addDoc(collection(db, 'auditLogs'), {
+        action: 'CASE_SUBMITTED',
+        targetId: caseIdStr,
+        caseRawId: caseRef.id,
+        actor: user.uid,
+        actorRole: 'citizen',
+        timestamp: serverTimestamp(),
+        details: `Citizen submitted a new crime report: ${selectedType}. AI Routing initial decision: ${rStatus} (${decisionType}).`
+      });
 
       if (decisionType === 'FLAGGED' || decisionType === 'MANUAL_REVIEW') {
         const adminFlagsRef = collection(db, 'adminFlags');
@@ -1349,7 +1360,7 @@ const TrackPage: React.FC<{ t: any }> = ({ t }) => {
           <label className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-1.5 block">Case ID</label>
           <input 
             type="text" 
-            placeholder="DF-2026-XXXX" 
+            placeholder="CF-2026-XXXX" 
             value={caseId}
             onChange={e => setCaseId(e.target.value)}
             className="w-full h-12 px-4 rounded-xl border border-slate-100 bg-slate-50 text-sm focus:ring-2 focus:ring-purple-200 outline-none font-bold uppercase" 

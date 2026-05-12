@@ -96,7 +96,7 @@ const Dashboard: React.FC = () => {
     if (isAdmin || isInvestigator) {
       q = query(collection(db, 'cases'), orderBy('createdAt', 'desc'));
     } else {
-      q = query(collection(db, 'cases'), where('reporterUid', '==', profile.uid), orderBy('createdAt', 'desc'));
+      q = query(collection(db, 'cases'), where('citizenUid', '==', profile.uid), orderBy('createdAt', 'desc'));
     }
 
     const unsubscribe = onSnapshot(q, (snapshot) => {
@@ -128,8 +128,8 @@ const Dashboard: React.FC = () => {
     
     const matchesInvestigator = investigatorFilter === 'all' || c.assignedInvestigatorUid === investigatorFilter;
     
-    const matchesSearch = c.title.toLowerCase().includes(searchQuery.toLowerCase()) || 
-                         c.trackingId.toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesSearch = c.caseId.toLowerCase().includes(searchQuery.toLowerCase()) || 
+                         c.description.toLowerCase().includes(searchQuery.toLowerCase());
 
     return matchesStatus && matchesInvestigator && matchesSearch;
   });
@@ -140,13 +140,10 @@ const Dashboard: React.FC = () => {
     setIsUploading(true);
 
     try {
-      const trackingId = `DF-${Math.random().toString(36).substring(2, 9).toUpperCase()}`;
+      const caseId = `CF-2026-${Math.floor(Math.random() * 9000) + 1000}`;
       
-      let finalEvidenceUrls: string[] = [];
-      if (evidenceLink) {
-        finalEvidenceUrls.push(evidenceLink);
-      }
-
+      let finalEvidenceFiles: any[] = [];
+      
       // Upload files
       for (const file of evidenceFiles) {
         if (file.size > 50 * 1024 * 1024) {
@@ -154,11 +151,19 @@ const Dashboard: React.FC = () => {
           continue;
         }
         
-        const fileRef = ref(storage, `evidence/${profile.uid}/${trackingId}/${file.name}`);
+        const fileRef = ref(storage, `evidence/${profile.uid}/${caseId}/${file.name}`);
         try {
           await uploadBytes(fileRef, file);
           const url = await getDownloadURL(fileRef);
-          finalEvidenceUrls.push(url);
+          finalEvidenceFiles.push({
+            fileName: file.name,
+            fileSize: file.size,
+            fileType: file.type,
+            downloadURL: url,
+            storagePath: fileRef.fullPath,
+            integrityStatus: 'Pending',
+            uploadedAt: new Date().toISOString()
+          });
         } catch (uploadError) {
           console.error("File upload failed:", uploadError);
           toast.error(`Failed to upload ${file.name}`);
@@ -166,15 +171,16 @@ const Dashboard: React.FC = () => {
       }
 
       const caseData = {
-        title: newCase.title,
+        caseId,
+        citizenUid: profile.uid,
+        citizenName: profile.displayName || 'Anonymous',
+        crimeType: newCase.type,
         description: newCase.description,
-        category: newCase.type,
-        reporterUid: profile.uid,
-        status: 'pending' as CaseStatus,
-        trackingId,
-        evidenceUrls: finalEvidenceUrls,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
+        status: 'New',
+        severity: 'Medium',
+        evidenceFiles: finalEvidenceFiles,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
       };
 
       let docRef;
@@ -186,19 +192,19 @@ const Dashboard: React.FC = () => {
         return;
       }
       
-      // Add initial audit log
+      // Add initial audit log to root auditLogs
       try {
-        await addDoc(collection(db, `cases/${docRef.id}/auditLogs`), {
-          caseId: docRef.id,
-          userUid: profile.uid,
-          action: 'Case Created',
-          details: `Case reported by citizen. Tracking ID: ${trackingId}`,
-          timestamp: new Date().toISOString(),
+        await addDoc(collection(db, 'auditLogs'), {
+          caseId: caseId,
+          caseRawId: docRef.id,
+          actor: profile.displayName || profile.uid,
+          actorUid: profile.uid,
+          action: 'CASE_CREATED',
+          details: `Incident reported by citizen. ${newCase.type}`,
+          timestamp: serverTimestamp(),
         });
       } catch (error) {
-        handleFirestoreError(error, OperationType.CREATE, `cases/${docRef.id}/auditLogs`);
-        setIsUploading(false);
-        return;
+        console.warn("Audit log creation failed:", error);
       }
 
       // Update global stats
@@ -215,7 +221,7 @@ const Dashboard: React.FC = () => {
         }
       }
 
-      toast.success(`Case reported successfully! Tracking ID: ${trackingId}`);
+      toast.success(`Case reported successfully! ID: ${caseId}`);
       setIsNewCaseModalOpen(false);
       setNewCase({ title: '', description: '', type: 'Financial Fraud' });
       setEvidenceFiles([]);
@@ -240,14 +246,14 @@ const Dashboard: React.FC = () => {
     setIsAnalyzing(false);
   };
 
-  const getStatusBadge = (status: CaseStatus) => {
+  const getStatusBadge = (status: string) => {
     switch (status) {
-      case 'pending': return <span className="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium bg-primary/10 text-primary border border-primary/20">Pending</span>;
-      case 'assigned': return <span className="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium bg-red-500/10 text-red-500 border border-red-500/20">Open</span>; // Reusing assigned as open
-      case 'investigating': return <span className="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium bg-orange-500/10 text-orange-500 border border-orange-500/20">Investigating</span>;
-      case 'reviewing': return <span className="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium bg-orange-500/10 text-orange-500 border border-orange-500/20">Reviewing</span>;
-      case 'closed': return <span className="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium bg-green-500/10 text-green-500 border border-green-500/20">Resolved</span>;
-      default: return <span className="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium bg-primary/10 text-primary border border-primary/20">{status}</span>;
+      case 'New': return <span className="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium bg-blue-500/10 text-blue-500 border border-blue-500/20">New</span>;
+      case 'Routed': return <span className="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium bg-indigo-500/10 text-indigo-500 border border-indigo-500/20">Routed</span>;
+      case 'Under Investigation': return <span className="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium bg-amber-500/10 text-amber-500 border border-amber-500/20">Investigating</span>;
+      case 'Resolved': return <span className="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">Resolved</span>;
+      case 'Escalated': return <span className="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium bg-rose-500/10 text-rose-500 border border-rose-500/20">Escalated</span>;
+      default: return <span className="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium bg-secondary text-secondary-foreground">{status}</span>;
     }
   };
 
@@ -276,11 +282,11 @@ const Dashboard: React.FC = () => {
               className="cursor-pointer hover:bg-surface transition-colors duration-200 border-border group"
               onClick={() => navigate(`/case/${c.id}`)}
             >
-              <TableCell className="font-mono text-xs text-sub group-hover:text-primary transition-colors">{c.trackingId}</TableCell>
+              <TableCell className="font-mono text-xs text-sub group-hover:text-primary transition-colors">{c.caseId}</TableCell>
               <TableCell>
                 <div className="flex flex-col">
-                  <span className="text-sm font-semibold text-foreground">{c.title}</span>
-                  <span className="text-xs text-sub">{c.category}</span>
+                  <span className="text-sm font-semibold text-foreground">{c.description?.substring(0, 40)}...</span>
+                  <span className="text-xs text-sub">{c.crimeType}</span>
                 </div>
               </TableCell>
               <TableCell>{getStatusBadge(c.status)}</TableCell>
@@ -288,7 +294,7 @@ const Dashboard: React.FC = () => {
                 <div className="flex items-center gap-2 text-xs text-sub">
                   <UserIcon className="w-3 h-3 text-primary" />
                   <span className="truncate max-w-[120px]">
-                    {getInvestigatorName(c.assignedInvestigatorUid)}
+                    {c.assignedInvestigatorName || 'Unassigned'}
                   </span>
                 </div>
               </TableCell>
@@ -296,9 +302,11 @@ const Dashboard: React.FC = () => {
                 <div className="flex flex-col items-end text-sub">
                   <div className="flex items-center gap-1 text-xs">
                     <Calendar className="w-3 h-3 text-primary" />
-                    {new Date(c.updatedAt).toLocaleDateString()}
+                    {c.updatedAt?.seconds ? new Date(c.updatedAt.seconds * 1000).toLocaleDateString() : new Date(c.updatedAt).toLocaleDateString()}
                   </div>
-                  <span className="text-[10px] opacity-70">{new Date(c.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                  <span className="text-[10px] opacity-70">
+                    {c.updatedAt?.seconds ? new Date(c.updatedAt.seconds * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : new Date(c.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  </span>
                 </div>
               </TableCell>
             </TableRow>

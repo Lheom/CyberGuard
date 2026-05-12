@@ -32,6 +32,7 @@ const GlobalToast = ({ message, onClear }: { message: string; onClear: () => voi
 };
 
 const InvestigatorDashboard = () => {
+  const { profile } = useAuth();
   const [activeTab, setActiveTab] = useState('My Cases');
   const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
   const [cases, setCases] = useState<any[]>([]);
@@ -119,10 +120,15 @@ const InvestigatorDashboard = () => {
         
         <div className="p-6 border-t border-slate-800 space-y-4">
           <div className="bg-slate-800 p-3 rounded-2xl flex items-center gap-3">
-             <div className="w-8 h-8 rounded-lg bg-teal-900 flex items-center justify-center text-teal-500 font-black border border-teal-800">RI</div>
+             <div className="w-8 h-8 rounded-lg bg-teal-900 flex items-center justify-center text-teal-500 font-black border border-teal-800">
+               {profile?.displayName?.charAt(0) || 'I'}
+             </div>
              <div className="overflow-hidden">
-                <p className="text-[11px] font-black text-white truncate leading-tight">Rafiqul Islam</p>
-                <p className="text-[9px] font-bold text-teal-500 truncate opacity-60">INV-0042</p>
+                <p className="text-[11px] font-black text-white truncate leading-tight">{profile?.displayName || 'Investigator'}</p>
+                <div className="flex items-center gap-2">
+                  <p className="text-[9px] font-bold text-teal-500 truncate opacity-60">{profile?.badgeId || 'INV-0000'}</p>
+                  <span className="text-[8px] bg-teal-500/20 text-teal-400 px-1.5 py-0.5 rounded font-black">LVL {profile?.accessLevel || 1}</span>
+                </div>
              </div>
           </div>
           <button onClick={handleLogout} className="flex items-center gap-2 text-slate-400 hover:text-white text-[10px] font-black uppercase tracking-widest transition-all w-full px-2 py-2">
@@ -160,7 +166,7 @@ const InvestigatorDashboard = () => {
               <LogOut className="w-5 h-5" />
             </button>
             <div className="w-10 h-10 rounded-2xl bg-teal-600 flex items-center justify-center text-white font-black shadow-lg shadow-teal-100 ml-2">
-              RI
+              {profile?.displayName?.charAt(0) || 'I'}
             </div>
           </div>
         </header>
@@ -754,7 +760,7 @@ const EvidenceLockerView = ({ showToast }: any) => (
               {['EV-012', 'EV-013', 'EV-014', 'EV-018', 'EV-020'].map((id, i) => (
                  <tr key={i} className="hover:bg-slate-50 transition-colors">
                     <td className="px-6 py-5 font-black text-teal-600 select-all tracking-widest">{id}</td>
-                    <td className="px-6 py-5 font-bold uppercase tracking-tighter text-slate-800">DF-2026-0891</td>
+                    <td className="px-6 py-5 font-bold uppercase tracking-tighter text-slate-800">CF-2026-0891</td>
                     <td className="px-6 py-5"><div className="flex items-center gap-2 font-mono uppercase text-[10px]">VERIFIED_SHA_SIG_{i}42</div></td>
                     <td className="px-6 py-5"><span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded-full font-black uppercase tracking-tighter">Verified</span></td>
                     <td className="px-6 py-5 text-right">
@@ -776,7 +782,7 @@ const ActivityLogView = () => (
      <div className="space-y-4">
         {[
           { icon: Eye, action: 'Evidence Access', target: 'EV-012', time: '10:45 AM', status: 'Success' },
-          { icon: CheckCircle2, action: 'Status Update', target: 'DF-0834', time: '09:12 AM', status: 'Success' },
+          { icon: CheckCircle2, action: 'Status Update', target: 'CF-0834', time: '09:12 AM', status: 'Success' },
           { icon: Lock, action: 'Portal Login', target: 'WEBAUTH_S_01', time: '09:05 AM', status: 'Success' },
         ].map((L, i) => (
            <div key={i} className="flex items-center justify-between p-6 bg-slate-50 border border-slate-100 rounded-[2rem] hover:border-teal-200 transition-all uppercase italic">
@@ -821,13 +827,16 @@ const CollaborationView = () => {
                 <div className="space-y-4 mb-8">
                    <div>
                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1 block">Case ID</label>
-                     <input type="text" placeholder="e.g. DF-2026-0891" className="w-full h-12 px-4 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-teal-500 font-bold" />
+                     <input type="text" placeholder="e.g. CF-2026-0891" className="w-full h-12 px-4 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-teal-500 font-bold" />
                    </div>
                    <div>
                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1 block">Target Investigator UID or Agency</label>
                      <select className="w-full h-12 px-4 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-teal-500 font-bold">
-                       <option>CID Cyber Police</option>
-                       <option>DMP CCD</option>
+                       <option>CID — Cyber Police Centre</option>
+                       <option>Dhaka Metropolitan Police — Cyber Crime Division</option>
+                       <option>PCSWC — Cyber Support for Women & Children</option>
+                       <option>BTRC CIRT</option>
+                       <option>Counter Terrorism and Transnational Crime Unit (CTTC)</option>
                        <option>INV-0045 (Sultana)</option>
                      </select>
                    </div>
@@ -855,8 +864,8 @@ const CollaborationView = () => {
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
            {[
-             { id: 'DF-0652', from: 'Inv. Sultana (DMP)', type: 'Log Defacement Trace', status: 'Collaborator' },
-             { id: 'DF-0711', from: 'Inv. Kabir (PCSWC)', type: 'IP Mapping Botnet', status: 'View Only' },
+             { id: 'CF-2026-0652', from: 'Inv. Sultana (DMP)', type: 'Log Defacement Trace', status: 'Collaborator' },
+             { id: 'CF-2026-0711', from: 'Inv. Kabir (PCSWC)', type: 'IP Mapping Botnet', status: 'View Only' },
            ].map((c, i) => (
               <div key={i} className="bg-white p-8 rounded-[2.5rem] shadow-sm border border-slate-100 space-y-6 group hover:border-teal-300 transition-all">
                  <div className="flex justify-between items-start mb-2">
@@ -880,7 +889,7 @@ const CollaborationView = () => {
         <div className="flex-1 p-8 space-y-8 overflow-y-auto scrollbar-hide italic uppercase text-[11px]">
            <div className="flex flex-col items-start gap-2">
               <div className="max-w-[85%] bg-white/5 p-4 rounded-3xl rounded-tl-none border border-white/10 text-teal-50">
-                 Pattern discovered in DF-0891 logs matches VPC header data in DHAKA_NW_01. Please compare SHA signatures.
+                 Pattern discovered in CF-0891 logs matches VPC header data in DHAKA_NW_01. Please compare SHA signatures.
               </div>
               <span className="text-[9px] font-black text-white/20 ml-1">Inv. Sultana • 10:20 AM</span>
            </div>
@@ -949,7 +958,7 @@ const PerformanceView = () => (
               <Award className="w-12 h-12 text-teal-400 mb-6" />
               <h5 className="text-[10px] font-black text-teal-500 uppercase tracking-widest mb-4">Official Commendation</h5>
               <p className="text-xl font-bold text-white mb-8 italic italic">
-                "Exemplary analysis of SHA-256 signatures for case DF-0891. Precision led directly to identification."
+                "Exemplary analysis of SHA-256 signatures for case CF-0891. Precision led directly to identification."
               </p>
               <div className="h-px w-20 bg-teal-500/30 mb-8" />
               <p className="text-xs font-black text-teal-400 uppercase tracking-widest leading-none">CID Supervision Hub</p>

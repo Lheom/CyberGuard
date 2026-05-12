@@ -46,7 +46,7 @@ const MOCK_AGENCIES = [
 
 const MOCK_DECISIONS = [
   {
-    caseId: "DF-2026-1021", crimeType: "Financial Fraud", severity: "High", victimProfile: "Male, 45",
+    caseId: "CF-2026-1021", crimeType: "Financial Fraud", severity: "High", victimProfile: "Male, 45",
     agencyScores: [
       { agency: "CID", score: 92, breakdown: { crime: 38, victim: 15, sev: 20, hist: 19, work: 0 } },
       { agency: "DMP CCD", score: 65, breakdown: { crime: 20, victim: 15, sev: 15, hist: 15, work: 0 } }
@@ -56,7 +56,7 @@ const MOCK_DECISIONS = [
     confidenceScore: 92, isOverridden: false, adminFlags: [], submittedAt: "2026-05-03 10:00 AM"
   },
   {
-    caseId: "DF-2026-1020", crimeType: "Harassment", severity: "High", victimProfile: "Female, 22",
+    caseId: "CF-2026-1020", crimeType: "Harassment", severity: "High", victimProfile: "Female, 22",
     agencyScores: [
       { agency: "PCSWC", score: 96, breakdown: { crime: 40, victim: 20, sev: 20, hist: 16, work: 0 } },
       { agency: "DMP CCD", score: 55, breakdown: { crime: 25, victim: 10, sev: 15, hist: 5, work: 0 } }
@@ -66,7 +66,7 @@ const MOCK_DECISIONS = [
     confidenceScore: 96, isOverridden: false, adminFlags: [], submittedAt: "2026-05-03 09:30 AM"
   },
   {
-    caseId: "DF-2026-1019", crimeType: "Identity Theft", severity: "Medium", victimProfile: "Male, 30",
+    caseId: "CF-2026-1019", crimeType: "Identity Theft", severity: "Medium", victimProfile: "Male, 30",
     agencyScores: [
       { agency: "DMP CCD", score: 78, breakdown: { crime: 30, victim: 15, sev: 15, hist: 18, work: 0 } },
       { agency: "CID", score: 71, breakdown: { crime: 25, victim: 15, sev: 15, hist: 16, work: 0 } }
@@ -76,7 +76,7 @@ const MOCK_DECISIONS = [
     confidenceScore: 78, isOverridden: false, adminFlags: ["Workload overlap resolution applied"], submittedAt: "2026-05-03 09:00 AM"
   },
   {
-    caseId: "DF-2026-1018", crimeType: "Hacking (Personal)", severity: "Low", victimProfile: "Male, 55",
+    caseId: "CF-2026-1018", crimeType: "Hacking (Personal)", severity: "Low", victimProfile: "Male, 55",
     agencyScores: [
       { agency: "DMP CCD", score: 62, breakdown: { crime: 20, victim: 10, sev: 10, hist: 22, work: 0 } },
       { agency: "CID", score: 58, breakdown: { crime: 10, victim: 10, sev: 10, hist: 28, work: 0 } }
@@ -86,7 +86,7 @@ const MOCK_DECISIONS = [
     confidenceScore: 62, isOverridden: false, adminFlags: ["Requires human verification"], submittedAt: "2026-05-03 08:00 AM"
   },
   {
-    caseId: "DF-2026-1017", crimeType: "Corporate Extortion", severity: "High", victimProfile: "Organization",
+    caseId: "CF-2026-1017", crimeType: "Corporate Extortion", severity: "High", victimProfile: "Organization",
     agencyScores: [
       { agency: "CID", score: 82, breakdown: { crime: 35, victim: 15, sev: 15, hist: 17, work: 0 } },
       { agency: "DMP CCD", score: 65, breakdown: { crime: 25, victim: 15, sev: 10, hist: 15, work: 0 } }
@@ -98,8 +98,8 @@ const MOCK_DECISIONS = [
 ];
 
 const MOCK_REROUTES = [
-  { caseId: 'DF-2026-0902', currentAgency: 'DMP CCD', targetAgency: 'CID', flagCount: 3, investigators: ['INV-024', 'INV-088', 'INV-102'], reason: 'Clear signs of cross-border financial organized crime. Outside our jurisdiction.', crimeType: 'Financial Fraud', sev: 'High', days: 4 },
-  { caseId: 'DF-2026-0941', currentAgency: 'CID', targetAgency: 'PCSWC', flagCount: 2, investigators: ['INV-115', 'INV-042'], reason: 'Victim discovered to be a minor. Needs specialized handling.', crimeType: 'Extortion', sev: 'High', days: 2 }
+  { caseId: 'CF-2026-0902', currentAgency: 'DMP CCD', targetAgency: 'CID', flagCount: 3, investigators: ['INV-024', 'INV-088', 'INV-102'], reason: 'Clear signs of cross-border financial organized crime. Outside our jurisdiction.', crimeType: 'Financial Fraud', sev: 'High', days: 4 },
+  { caseId: 'CF-2026-0941', currentAgency: 'CID', targetAgency: 'PCSWC', flagCount: 2, investigators: ['INV-115', 'INV-042'], reason: 'Victim discovered to be a minor. Needs specialized handling.', crimeType: 'Extortion', sev: 'High', days: 2 }
 ];
 
 // --- HELPERS ---
@@ -758,7 +758,7 @@ const AdminView = () => {
 };
 
 // --- INVESTIGATOR VIEW ---
-const InvestigatorView = ({ caseId = "DF-2026-0891" }) => {
+const InvestigatorView = ({ caseId = "CF-2026-0891" }) => {
   const [caseData, setCaseData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [routedStage, setRoutedStage] = useState(0);

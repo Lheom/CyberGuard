@@ -10,8 +10,10 @@
         "displayName": { "type": "string" },
         "role": { "type": "string", "enum": ["citizen", "investigator", "admin"] },
         "agency": { "type": "string", "description": "Agency name for investigators and admins" },
-        "idProofUrl": { "type": "string", "description": "URL to ID proof document for investigators" },
-        "isVerified": { "type": "boolean", "description": "Whether the investigator's ID has been verified by an admin" },
+        "badgeId": { "type": "string", "description": "Investigator badge ID" },
+        "accessLevel": { "type": "number", "description": "Clearance level 1-5" },
+        "idProofUrl": { "type": "string" },
+        "isVerified": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "email", "role", "createdAt"]
@@ -21,32 +23,37 @@
       "description": "Cybercrime case report.",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
-        "title": { "type": "string" },
+        "caseId": { "type": "string", "description": "Visible tracking ID e.g. CF-2026-1001" },
+        "citizenUid": { "type": "string" },
+        "citizenName": { "type": "string" },
+        "crimeType": { "type": "string" },
         "description": { "type": "string" },
-        "status": { "type": "string", "enum": ["pending", "investigating", "resolved", "closed"] },
-        "category": { "type": "string" },
-        "reporterUid": { "type": "string" },
+        "status": { "type": "string" },
+        "severity": { "type": "string", "enum": ["Low", "Medium", "High"] },
+        "assignedAgency": { "type": "string" },
         "assignedInvestigatorUid": { "type": "string" },
-        "evidenceUrls": { "type": "array", "items": { "type": "string" } },
+        "assignedInvestigatorName": { "type": "string" },
+        "evidenceFiles": { "type": "array" },
+        "investigationLog": { "type": "array" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["title", "description", "status", "reporterUid", "createdAt"]
+      "required": ["caseId", "citizenUid", "crimeType", "status", "createdAt"]
     },
     "AuditLog": {
       "title": "AuditLog",
       "description": "Immutable record of actions taken on a case.",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
         "caseId": { "type": "string" },
+        "caseRawId": { "type": "string", "description": "Firestore Doc ID of the case" },
+        "actor": { "type": "string" },
+        "actorUid": { "type": "string" },
         "action": { "type": "string" },
         "details": { "type": "string" },
-        "userUid": { "type": "string" },
         "timestamp": { "type": "string", "format": "date-time" }
       },
-      "required": ["caseId", "action", "userUid", "timestamp"]
+      "required": ["caseId", "action", "timestamp"]
     }
   },
   "firestore": {
@@ -54,13 +61,13 @@
       "schema": "User",
       "description": "User profiles"
     },
-    "/cases/{caseId}": {
+    "/cases/{id}": {
       "schema": "Case",
       "description": "Cybercrime cases"
     },
-    "/cases/{caseId}/logs/{logId}": {
+    "/auditLogs/{logId}": {
       "schema": "AuditLog",
-      "description": "Audit logs for a specific case"
+      "description": "Global audit trail"
     }
   }
 }

@@ -55,6 +55,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ trigger, defaultMode = 'lo
         displayName: user.displayName || 'Anonymous',
         role: isAdminUser ? 'admin' : (mode === 'signup' ? role : 'citizen'),
         createdAt: new Date().toISOString(),
+        lastActive: new Date().toISOString(),
         ...((role === 'investigator' && mode === 'signup') && !isAdminUser && {
           agency,
           idProofUrl: idProof,

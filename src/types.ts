@@ -6,27 +6,50 @@ export interface UserProfile {
   displayName: string;
   role: UserRole;
   agency?: string;
+  badgeId?: string;
+  accessLevel?: number;
   idProofUrl?: string;
   isVerified?: boolean;
   phoneNumber?: string;
   is2FAEnabled?: boolean;
-  createdAt: string;
+  activeCases?: number;
+  closedCases?: number;
+  specializations?: string[];
+  createdAt: any;
+  lastActive: any;
 }
 
 export type CaseStatus = 'pending' | 'assigned' | 'investigating' | 'reviewing' | 'resolved' | 'closed';
 
 export interface Case {
   id: string;
-  trackingId: string;
-  reporterUid: string;
-  title: string;
+  caseId: string;
+  citizenUid: string;
+  citizenName: string;
+  crimeType: string;
   description: string;
-  category: string;
-  status: CaseStatus;
+  status: string;
+  severity: string;
+  assignedAgency?: string;
   assignedInvestigatorUid?: string;
-  evidenceUrls?: string[];
-  createdAt: string;
-  updatedAt: string;
+  assignedInvestigatorName?: string;
+  evidenceFiles?: any[];
+  investigationLog?: {
+    timestamp: any;
+    actor: string;
+    status?: string;
+    note?: string;
+  }[];
+  routingDecision?: {
+    confidenceScore: number;
+    decisionType: string;
+    routedAt: any;
+    suggestedAgency: string;
+    ruleTriggered?: string;
+    processingTimeMs?: number;
+  };
+  createdAt: any;
+  updatedAt: any;
 }
 
 export interface Evidence {
@@ -47,7 +70,7 @@ export interface AuditLog {
   userUid: string;
   action: string;
   details: string;
-  timestamp: string;
+  timestamp: any;
   signature?: string;
 }
 

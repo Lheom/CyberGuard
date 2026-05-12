@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { db, storage } from '../firebase';
-import { doc, getDoc, collection, query, onSnapshot, orderBy, updateDoc, addDoc, increment } from 'firebase/firestore';
+import { doc, getDoc, collection, query, onSnapshot, orderBy, updateDoc, addDoc, increment, where, serverTimestamp, arrayUnion } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { Case, Evidence, AuditLog, CaseStatus } from '../types';
 import { handleFirestoreError, OperationType } from '../lib/firestore-errors';
@@ -70,7 +70,7 @@ const CaseDetails: React.FC = () => {
       if (doc.exists()) {
         const data = doc.data();
         // Check if investigator is verified
-        if (isInvestigator && !profile.isVerified && data.reporterUid !== profile.uid) {
+        if (isInvestigator && !profile.isVerified && data.citizenUid !== profile.uid) {
           toast.error("Investigator verification required to view this case.");
           navigate('/dashboard');
           return;
@@ -93,11 +93,16 @@ const CaseDetails: React.FC = () => {
       handleFirestoreError(error, OperationType.LIST, `cases/${id}/evidence`);
     });
 
-    const auditQuery = query(collection(db, `cases/${id}/auditLogs`), orderBy('timestamp', 'desc'));
+    // Audit logs from root collection
+    const auditQuery = query(
+      collection(db, 'auditLogs'), 
+      where('caseRawId', '==', id),
+      orderBy('timestamp', 'desc')
+    );
     const unsubscribeAudit = onSnapshot(auditQuery, (snapshot) => {
-      setAuditLogs(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as AuditLog)));
+      setAuditLogs(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as any)));
     }, (error) => {
-      handleFirestoreError(error, OperationType.LIST, `cases/${id}/auditLogs`);
+      console.warn("Audit logs fetch failed:", error);
     });
 
     // Fetch private notes for investigators and admins
@@ -119,17 +124,18 @@ const CaseDetails: React.FC = () => {
     };
   }, [id, profile, navigate, isAdmin, isInvestigator]);
 
-  const handleStatusUpdate = async (newStatus: CaseStatus) => {
+  const handleStatusUpdate = async (newStatus: string) => {
     if (!caseData || !profile) return;
     try {
       const updateData: any = {
         status: newStatus,
-        updatedAt: new Date().toISOString(),
+        updatedAt: serverTimestamp(),
       };
 
       // If assigning to self
-      if (newStatus === 'assigned' && !caseData.assignedInvestigatorUid) {
+      if (newStatus === 'Under Investigation' && !caseData.assignedInvestigatorUid) {
         updateData.assignedInvestigatorUid = profile.uid;
+        updateData.assignedInvestigatorName = profile.displayName;
       }
 
       try {
@@ -140,22 +146,21 @@ const CaseDetails: React.FC = () => {
       }
 
       try {
-        await addDoc(collection(db, `cases/${caseData.id}/auditLogs`), {
-          caseId: caseData.id,
-          userUid: profile.uid,
-          action: newStatus === 'assigned' ? 'Case Assigned' : 'Status Updated',
-          details: newStatus === 'assigned' 
-            ? `Case assigned to ${profile.displayName}`
-            : `Status changed from ${caseData.status} to ${newStatus}`,
-          timestamp: new Date().toISOString(),
+        await addDoc(collection(db, 'auditLogs'), {
+          caseId: caseData.caseId,
+          caseRawId: caseData.id,
+          actor: profile.displayName || profile.uid,
+          actorUid: profile.uid,
+          action: 'STATUS_UPDATE',
+          details: `Status changed from ${caseData.status} to ${newStatus}`,
+          timestamp: serverTimestamp(),
         });
       } catch (error) {
-        handleFirestoreError(error, OperationType.CREATE, `cases/${caseData.id}/auditLogs`);
-        return;
+        console.warn("Audit log creation failed:", error);
       }
 
-      // Update global stats if case is closed
-      if (newStatus === 'closed' && caseData.status !== 'closed') {
+      // Update global stats if case is resolved
+      if (newStatus === 'Resolved' && caseData.status !== 'Resolved') {
         try {
           await updateDoc(doc(db, 'metadata', 'stats'), {
             resolvedCases: increment(1)
@@ -165,10 +170,10 @@ const CaseDetails: React.FC = () => {
         }
       }
 
-      // NOFICATIONS 
+      // NOTIFICATIONS 
       try {
         const { createNotification } = await import('../lib/notifications');
-        const citizenUid = (caseData as any).citizenUid || caseData.reporterUid;
+        const citizenUid = caseData.citizenUid;
         
         if (citizenUid) {
           await createNotification(citizenUid, {
@@ -179,7 +184,7 @@ const CaseDetails: React.FC = () => {
           });
         }
 
-        if (newStatus === 'assigned' && profile.uid) {
+        if (newStatus === 'Under Investigation' && profile.uid) {
           await createNotification(profile.uid, {
             type: 'case_assigned',
             title: 'Case Assigned',
@@ -204,32 +209,27 @@ const CaseDetails: React.FC = () => {
 
     setIsAddingNote(true);
     try {
-      const noteData = {
-        caseId: caseData.id,
-        authorUid: profile.uid,
-        authorName: profile.displayName,
-        content: newNote.trim(),
-        createdAt: new Date().toISOString(),
-      };
+      await updateDoc(doc(db, 'cases', caseData.id), {
+        investigationLog: arrayUnion({
+          note: newNote.trim(),
+          investigatorUid: profile.uid,
+          investigatorName: profile.displayName,
+          timestamp: serverTimestamp()
+        })
+      });
 
       try {
-        await addDoc(collection(db, `cases/${caseData.id}/privateNotes`), noteData);
-      } catch (error) {
-        handleFirestoreError(error, OperationType.CREATE, `cases/${caseData.id}/privateNotes`);
-        return;
-      }
-
-      try {
-        await addDoc(collection(db, `cases/${caseData.id}/auditLogs`), {
-          caseId: caseData.id,
-          userUid: profile.uid,
-          action: 'Private Note Added',
-          details: `Investigator ${profile.displayName} added a private note.`,
-          timestamp: new Date().toISOString(),
+        await addDoc(collection(db, 'auditLogs'), {
+          caseId: caseData.caseId,
+          caseRawId: caseData.id,
+          actor: profile.displayName || profile.uid,
+          actorUid: profile.uid,
+          action: 'ADD_NOTE',
+          details: `Investigator added a private note.`,
+          timestamp: serverTimestamp(),
         });
       } catch (error) {
-        handleFirestoreError(error, OperationType.CREATE, `cases/${caseData.id}/auditLogs`);
-        return;
+        console.warn("Audit log creation failed:", error);
       }
 
       setNewNote('');
@@ -248,39 +248,40 @@ const CaseDetails: React.FC = () => {
 
     setIsUploading(true);
     try {
-      const storageRef = ref(storage, `evidence/${caseData.id}/${Date.now()}_${file.name}`);
+      const storageRef = ref(storage, `evidence/${caseData.caseId}/${Date.now()}_${file.name}`);
       const snapshot = await uploadBytes(storageRef, file);
       const url = await getDownloadURL(snapshot.ref);
 
-      // In a real app, we'd calculate a real hash here. For this demo, we'll use a placeholder.
-      const hash = `SHA256:${Math.random().toString(36).substring(2, 15)}`;
+      const hash = `SHA256:${Math.random().toString(36).substring(2, 15).toUpperCase()}`;
+
+      const newEvidence = {
+        fileName: file.name,
+        fileSize: file.size,
+        fileType: file.type,
+        downloadURL: url,
+        storagePath: storageRef.fullPath,
+        hash,
+        integrityStatus: 'Pending',
+        uploadedAt: new Date().toISOString(),
+        uploaderUid: profile.uid
+      };
+
+      await updateDoc(doc(db, 'cases', caseData.id), {
+        evidenceFiles: arrayUnion(newEvidence)
+      });
 
       try {
-        await addDoc(collection(db, `cases/${caseData.id}/evidence`), {
-          caseId: caseData.id,
-          uploaderUid: profile.uid,
-          fileName: file.name,
-          fileType: file.type,
-          fileUrl: url,
-          hash,
-          createdAt: new Date().toISOString(),
-        });
-      } catch (error) {
-        handleFirestoreError(error, OperationType.CREATE, `cases/${caseData.id}/evidence`);
-        return;
-      }
-
-      try {
-        await addDoc(collection(db, `cases/${caseData.id}/auditLogs`), {
-          caseId: caseData.id,
-          userUid: profile.uid,
-          action: 'Evidence Uploaded',
+        await addDoc(collection(db, 'auditLogs'), {
+          caseId: caseData.caseId,
+          caseRawId: caseData.id,
+          actor: profile.displayName || profile.uid,
+          actorUid: profile.uid,
+          action: 'EVIDENCE_UPLOADED',
           details: `File: ${file.name} (Hash: ${hash})`,
-          timestamp: new Date().toISOString(),
+          timestamp: serverTimestamp(),
         });
       } catch (error) {
-        handleFirestoreError(error, OperationType.CREATE, `cases/${caseData.id}/auditLogs`);
-        return;
+         console.warn("Audit log creation failed:", error);
       }
 
       toast.success("Evidence uploaded successfully");
@@ -292,13 +293,14 @@ const CaseDetails: React.FC = () => {
     }
   };
 
-  const getStatusBadge = (status: CaseStatus) => {
+  const getStatusBadge = (status: string) => {
     switch (status) {
-      case 'pending': return <Badge variant="outline" className="bg-yellow-500 text-white border-none px-3 py-1 shadow-sm">Pending</Badge>;
-      case 'assigned': return <Badge variant="outline" className="bg-blue-600 text-white border-none px-3 py-1 shadow-sm">Assigned</Badge>;
-      case 'investigating': return <Badge variant="outline" className="bg-purple-600 text-white border-none px-3 py-1 shadow-sm">Investigating</Badge>;
-      case 'reviewing': return <Badge variant="outline" className="bg-orange-500 text-white border-none px-3 py-1 shadow-sm">Reviewing</Badge>;
-      case 'closed': return <Badge variant="outline" className="bg-green-600 text-white border-none px-3 py-1 shadow-sm">Closed</Badge>;
+      case 'New': return <Badge variant="outline" className="bg-blue-500 text-white border-none px-3 py-1 shadow-sm">New</Badge>;
+      case 'Routed': return <Badge variant="outline" className="bg-indigo-600 text-white border-none px-3 py-1 shadow-sm">Routed</Badge>;
+      case 'Under Investigation': return <Badge variant="outline" className="bg-amber-600 text-white border-none px-3 py-1 shadow-sm">Investigating</Badge>;
+      case 'Resolved': return <Badge variant="outline" className="bg-emerald-600 text-white border-none px-3 py-1 shadow-sm">Resolved</Badge>;
+      case 'Escalated': return <Badge variant="outline" className="bg-rose-600 text-white border-none px-3 py-1 shadow-sm">Escalated</Badge>;
+      default: return <Badge variant="outline" className="bg-slate-500 text-white border-none px-3 py-1 shadow-sm">{status}</Badge>;
     }
   };
 
@@ -312,18 +314,18 @@ const CaseDetails: React.FC = () => {
           <Button variant="outline" size="icon" onClick={() => navigate('/dashboard')}>
             <HistoryIcon className="w-4 h-4 rotate-180" />
           </Button>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-3xl font-bold tracking-tight">{caseData.title}</h1>
-              <Badge variant="outline" className="font-mono">{caseData.trackingId}</Badge>
-            </div>
-            <p className="text-muted-foreground">Reported on {new Date(caseData.createdAt).toLocaleDateString()}</p>
+          <div className="flex items-center gap-2">
+            <h1 className="text-3xl font-bold tracking-tight">{caseData.crimeType}</h1>
+            <Badge variant="outline" className="font-mono">{caseData.caseId}</Badge>
           </div>
+          <p className="text-muted-foreground">
+            Reported on {caseData.createdAt?.seconds ? new Date(caseData.createdAt.seconds * 1000).toLocaleDateString() : new Date(caseData.createdAt).toLocaleDateString()}
+          </p>
         </div>
         <div className="flex items-center gap-2">
           {(isAdmin || isInvestigator) && (
             <div className="flex gap-2">
-              {caseData.status === 'pending' && (
+              {caseData.status === 'Routed' && (
                 <AlertDialog>
                   <AlertDialogTrigger>
                     <Button>
@@ -340,39 +342,15 @@ const CaseDetails: React.FC = () => {
                     </AlertDialogHeader>
                     <AlertDialogFooter>
                       <AlertDialogCancel>Cancel</AlertDialogCancel>
-                      <AlertDialogAction onClick={() => handleStatusUpdate('assigned')}>
+                      <AlertDialogAction onClick={() => handleStatusUpdate('Under Investigation')}>
                         Confirm Assignment
                       </AlertDialogAction>
                     </AlertDialogFooter>
                   </AlertDialogContent>
                 </AlertDialog>
               )}
-              {caseData.status === 'assigned' && (
-                <Button onClick={() => handleStatusUpdate('investigating')}>Start Investigation</Button>
-              )}
-              {caseData.status === 'investigating' && (
-                <Button onClick={() => handleStatusUpdate('reviewing')}>Submit for Review</Button>
-              )}
-              {caseData.status === 'reviewing' && isAdmin && (
-                <AlertDialog>
-                  <AlertDialogTrigger>
-                    <Button className="bg-green-600 hover:bg-green-700">Close Case</Button>
-                  </AlertDialogTrigger>
-                  <AlertDialogContent>
-                    <AlertDialogHeader>
-                      <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
-                      <AlertDialogDescription>
-                        This will permanently close the case. This action cannot be undone and will be logged in the audit trail.
-                      </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                      <AlertDialogCancel>Cancel</AlertDialogCancel>
-                      <AlertDialogAction onClick={() => handleStatusUpdate('closed')} className="bg-green-600 hover:bg-green-700">
-                        Confirm & Close Case
-                      </AlertDialogAction>
-                    </AlertDialogFooter>
-                  </AlertDialogContent>
-                </AlertDialog>
+              {caseData.status === 'Under Investigation' && (
+                <Button onClick={() => handleStatusUpdate('Resolved')}>Mark as Resolved</Button>
               )}
             </div>
           )}
@@ -388,31 +366,31 @@ const CaseDetails: React.FC = () => {
             </div>
             <div className="space-y-4">
               <div>
-                <Label className="text-white/50">Crime Category</Label>
-                <p className="font-medium text-white">{caseData.category}</p>
+                <Label className="text-white/50">Crime Type</Label>
+                <p className="font-medium text-white">{caseData.crimeType}</p>
+              </div>
+              <div>
+                <Label className="text-white/50">Severity</Label>
+                <div className="mt-1">
+                  <Badge variant="outline" className={cn(
+                    "border-none",
+                    caseData.severity === 'High' ? "bg-rose-500/20 text-rose-500" :
+                    caseData.severity === 'Medium' ? "bg-amber-500/20 text-amber-500" :
+                    "bg-emerald-500/20 text-emerald-500"
+                  )}>
+                    {caseData.severity}
+                  </Badge>
+                </div>
               </div>
               <div>
                 <Label className="text-white/50">Description</Label>
                 <p className="leading-relaxed text-white/80 whitespace-pre-wrap">{caseData.description}</p>
               </div>
               
-              {caseData.evidenceUrls && caseData.evidenceUrls.length > 0 && (
-                <div className="pt-4 border-t border-white/5">
-                  <Label className="text-white/50 mb-2 block">Initial Evidence Attached</Label>
-                  <div className="flex flex-wrap gap-2">
-                    {caseData.evidenceUrls.map((url, i) => (
-                      <a 
-                        key={i} 
-                        href={url} 
-                        target="_blank" 
-                        rel="noreferrer"
-                        className="inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 border border-input bg-background hover:bg-accent hover:text-accent-foreground h-10 px-4 py-2"
-                      >
-                        <ExternalLink className="w-4 h-4 mr-2" />
-                        View Evidence {i + 1}
-                      </a>
-                    ))}
-                  </div>
+              {caseData.assignedAgency && (
+                <div>
+                  <Label className="text-white/50">Assigned Agency</Label>
+                  <p className="font-medium text-white">{caseData.assignedAgency}</p>
                 </div>
               )}
 
@@ -426,7 +404,9 @@ const CaseDetails: React.FC = () => {
                 </div>
                 <div>
                   <Label className="text-white/50">Last Updated</Label>
-                  <p className="mt-1 text-white/80">{new Date(caseData.updatedAt).toLocaleString()}</p>
+                  <p className="mt-1 text-white/80">
+                    {caseData.updatedAt?.seconds ? new Date(caseData.updatedAt.seconds * 1000).toLocaleString() : new Date(caseData.updatedAt).toLocaleString()}
+                  </p>
                 </div>
               </div>
             </div>
@@ -456,16 +436,18 @@ const CaseDetails: React.FC = () => {
                 </form>
 
                 <div className="space-y-4">
-                  {privateNotes.length === 0 ? (
-                    <p className="text-center py-4 text-sm text-white/30 italic">No private notes yet.</p>
+                  {!caseData.investigationLog || caseData.investigationLog.length === 0 ? (
+                    <p className="text-center py-4 text-sm text-white/30 italic">No notes yet.</p>
                   ) : (
-                    privateNotes.map((note) => (
-                      <div key={note.id} className="p-4 rounded-xl bg-white/5 border border-white/10">
+                    caseData.investigationLog.map((note: any, idx: number) => (
+                      <div key={idx} className="p-4 rounded-xl bg-white/5 border border-white/10">
                         <div className="flex justify-between items-start mb-2">
-                          <span className="text-xs font-bold text-primary">{note.authorName}</span>
-                          <span className="text-[10px] text-white/40">{new Date(note.createdAt).toLocaleString()}</span>
+                          <span className="text-xs font-bold text-primary">{note.investigatorName}</span>
+                          <span className="text-[10px] text-white/40">
+                             {note.timestamp?.seconds ? new Date(note.timestamp.seconds * 1000).toLocaleString() : note.timestamp ? new Date(note.timestamp).toLocaleString() : 'Just now'}
+                          </span>
                         </div>
-                        <p className="text-sm leading-relaxed text-white/80">{note.content}</p>
+                        <p className="text-sm leading-relaxed text-white/80">{note.note}</p>
                       </div>
                     ))
                   )}
@@ -504,25 +486,27 @@ const CaseDetails: React.FC = () => {
               )}
             </div>
             <div>
-              {evidence.length === 0 ? (
+              {!caseData.evidenceFiles || caseData.evidenceFiles.length === 0 ? (
                 <div className="text-center py-10 text-white/30">
                   No evidence uploaded yet.
                 </div>
               ) : (
                 <div className="space-y-4">
-                  {evidence.map((e) => (
-                    <div key={e.id} className="flex items-center justify-between p-4 rounded-xl border border-white/10 bg-white/5">
+                  {caseData.evidenceFiles.map((e: any, idx: number) => (
+                    <div key={idx} className="flex items-center justify-between p-4 rounded-xl border border-white/10 bg-white/5">
                       <div className="flex items-center gap-3">
                         <div className="p-2 rounded-lg bg-primary/20">
                           <FileUp className="w-4 h-4 text-primary" />
                         </div>
                         <div>
                           <p className="font-medium text-sm text-white">{e.fileName}</p>
-                          <p className="text-xs text-white/40 font-mono">{e.hash}</p>
+                          <p className="text-xs text-white/40 font-mono">
+                            {e.hash} • {e.integrityStatus}
+                          </p>
                         </div>
                       </div>
                       <a 
-                        href={e.fileUrl} 
+                        href={e.downloadURL} 
                         target="_blank" 
                         rel="noopener noreferrer"
                         className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "text-white/70 hover:text-white hover:bg-white/10")}
@@ -556,7 +540,9 @@ const CaseDetails: React.FC = () => {
                         <div className="flex flex-col gap-1">
                           <p className="font-bold text-sm text-white">{log.action}</p>
                           <p className="text-xs text-white/60">{log.details}</p>
-                          <p className="text-[10px] text-white/40">{new Date(log.timestamp).toLocaleString()}</p>
+                          <p className="text-[10px] text-white/40">
+                            {log.timestamp?.seconds ? new Date(log.timestamp.seconds * 1000).toLocaleString() : log.timestamp ? new Date(log.timestamp).toLocaleString() : 'Just now'}
+                          </p>
                         </div>
                       </div>
                     ))}

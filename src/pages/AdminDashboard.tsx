@@ -114,9 +114,9 @@ const AdminDashboard = () => {
   const [isSeeding, setIsSeeding] = useState(false);
 
   const handleSeedData = async () => {
-    if (!window.confirm('Seed 100 cases and 20 investigators? This will take a moment.')) return;
+    if (!window.confirm('Initialize system with 100 cases and 15 investigators (Access Levels 1-5)? This will reset active monitoring metrics.')) return;
     setIsSeeding(true);
-    const toastId = toast.loading('Seeding data...');
+    const toastId = toast.loading('Initializing system state...');
     
     try {
       const agencies = [
@@ -130,7 +130,7 @@ const AdminDashboard = () => {
 
       const batch = writeBatch(db);
 
-      // Seed Routing Rules
+      // Seed Routing Rules (Reference Data)
       const routingRules = [
         { id: 'PCSWC-R01', desc: 'Victim is female/minor + Cyber Harassment/CSAM', agency: 'PCSWC — Cyber Support for Women & Children', matches: 342, accuracy: 98, active: true },
         { id: 'CID-R03', desc: 'Financial fraud > 50,000 BDT + organized activity', agency: 'CID — Cyber Police Centre', matches: 215, accuracy: 94, active: true },
@@ -147,58 +147,81 @@ const AdminDashboard = () => {
         });
       }
 
-      // Seed investigators
-      for (let i = 0; i < 20; i++) {
+      // 1. Seed 15 Investigators with access levels 1-5
+      const investigatorUids: string[] = [];
+      for (let i = 0; i < 15; i++) {
         const agency = agencies[i % agencies.length];
+        const level = (i % 5) + 1; // 1, 2, 3, 4, 5
         const invRef = doc(collection(db, 'users'));
+        investigatorUids.push(invRef.id);
+        
         batch.set(invRef, {
           displayName: `Officer ${faker?.person?.fullName() || 'Rafiqul Islam'}`,
           email: `officer${i+1}@cyberguard.gov.bd`,
           role: 'investigator',
           agency: agency,
           badgeId: `INV-${1000 + i}`,
+          accessLevel: level,
           status: 'Active',
           isActive: true,
-          activeCases: Math.floor(Math.random() * 10),
-          closedCases: Math.floor(Math.random() * 30),
-          specializations: [crimeTypes[i % crimeTypes.length]],
+          activeCases: Math.floor(Math.random() * 5),
+          closedCases: Math.floor(Math.random() * 20),
+          specializations: [crimeTypes[i % crimeTypes.length], crimeTypes[(i + 1) % crimeTypes.length]],
           createdAt: serverTimestamp(),
+          lastActive: serverTimestamp(),
         });
       }
 
-      // Seed cases
+      // 2. Seed 100 Cases distributed to agencies
       for (let i = 0; i < 100; i++) {
         const crimeType = crimeTypes[Math.floor(Math.random() * crimeTypes.length)];
-        const confidenceScore = Math.floor(Math.random() * 60) + 40;
+        const confidenceScore = Math.floor(Math.random() * 40) + 55; // 55-95
+        const assignedAgency = agencies[i % agencies.length];
+        
         let decisionType = "AUTO_ROUTED"; 
-        let status = "Routed";
-        if (confidenceScore <= 60) { decisionType = "MANUAL_REVIEW"; status = "Pending Manual Review"; }
-        else if (confidenceScore <= 80) { decisionType = "SEMI_AUTO"; status = "Pending Admin Verification"; }
+        let status = "Under Investigation";
+        
+        if (confidenceScore <= 65) { 
+          decisionType = "MANUAL_REVIEW"; 
+          status = "Pending Manual Review"; 
+        } else if (confidenceScore <= 75) { 
+          decisionType = "SEMI_AUTO"; 
+          status = "Pending Admin Verification"; 
+        }
+
+        // Some cases already assigned to the investigators we just created
+        const isAssigned = status === "Under Investigation" && Math.random() > 0.3;
+        const investigatorUid = isAssigned ? investigatorUids[Math.floor(Math.random() * investigatorUids.length)] : null;
 
         const caseRef = doc(collection(db, 'cases'));
         batch.set(caseRef, {
-          caseId: `DF-2026-${1000 + i}`,
+          caseId: `CF-2026-${2000 + i}`,
           citizenUid: `citizen_${Math.floor(Math.random() * 50)}`,
-          citizenName: `Citizen ${Math.floor(Math.random() * 100)}`,
+          citizenName: faker?.person?.fullName() || `Citizen ${i}`,
           crimeType: crimeType,
-          description: `Reported incident of ${crimeType}. Priority: ${confidenceScore > 80 ? 'High' : 'Medium'}.`,
-          status: status,
-          severity: confidenceScore > 90 ? 'High' : (confidenceScore > 50 ? 'Medium' : 'Low'),
-          assignedAgency: decisionType === 'AUTO_ROUTED' ? agencies[i % agencies.length] : 'Unassigned',
-          routingDecision: { confidenceScore, decisionType, routedAt: serverTimestamp(), suggestedAgency: agencies[i % agencies.length] },
+          description: `Automatically routed incident of ${crimeType}. Metadata analysis suggests ${confidenceScore}% confidence in target agency accuracy.`,
+          status: isAssigned ? 'Under Investigation' : status,
+          severity: confidenceScore > 85 ? 'High' : (confidenceScore > 65 ? 'Medium' : 'Low'),
+          assignedAgency: assignedAgency,
+          assignedInvestigatorUid: investigatorUid,
+          routingDecision: { 
+            confidenceScore, 
+            decisionType, 
+            routedAt: serverTimestamp(), 
+            suggestedAgency: assignedAgency,
+            ruleTriggered: routingRules[i % routingRules.length].id,
+            processingTimeMs: Math.floor(Math.random() * 1500) + 200
+          },
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
-        
-        // Commit batches of 50 to avoid Firestore limits if it was larger, but for 120 docs one batch might work or let's just do multiple commits if needed.
-        // Actually 100+20 is fine for one batch (limit is 500)
       }
 
       await batch.commit();
-      toast.success('Seeding complete!', { id: toastId });
+      toast.success('System initialized with 100 cases and 15 officials.', { id: toastId });
     } catch (e) {
       console.error(e);
-      toast.error('Seeding failed: ' + (e instanceof Error ? e.message : String(e)), { id: toastId });
+      toast.error('Initialization failed: ' + (e instanceof Error ? e.message : String(e)), { id: toastId });
     } finally {
       setIsSeeding(false);
     }
@@ -252,13 +275,13 @@ const AdminDashboard = () => {
         </nav>
         
         <div className="p-6 border-t border-white/10 space-y-4">
-          <button 
-            disabled={isSeeding}
-            onClick={handleSeedData}
-            className="w-full py-3 bg-slate-800 text-[10px] font-black text-amber-500 uppercase tracking-widest rounded-2xl hover:bg-slate-700 transition-all border border-amber-500/20 disabled:opacity-50"
-          >
-            {isSeeding ? 'Seeding...' : 'Seed Real Data'}
-          </button>
+            <button 
+              disabled={isSeeding}
+              onClick={handleSeedData}
+              className="w-full py-3 bg-slate-800 text-[10px] font-black text-amber-500 uppercase tracking-widest rounded-2xl hover:bg-slate-700 transition-all border border-amber-500/20 disabled:opacity-50"
+            >
+              {isSeeding ? 'Initializing...' : 'Initialize System Batch'}
+            </button>
           <button onClick={handleLogout} className="flex items-center gap-3 text-slate-400 hover:text-rose-400 text-sm font-bold transition-colors w-full px-4 py-3 rounded-2xl hover:bg-white/5">
             <LogOut className="w-5 h-5" />
             Sign Out
@@ -579,7 +602,7 @@ const OverviewTab = () => {
 };
 
 const mockCases = Array.from({ length: 20 }).map((_, i) => ({
-  id: `DF-2026-${1000 + i}`,
+  id: `CF-2026-${1000 + i}`,
   complainant: ['Abdul Rahman', 'Fatima Begum', 'Kamrul Hasan', 'Sadia Islam', 'Tanvir Ahmed'][i % 5],
   crimeType: ['Financial Fraud', 'Harassment', 'Identity Theft', 'Hacking', 'CSAM'][i % 5],
   agency: ['CID Cyber Police', 'DMP CCD', 'PCSWC', 'BTRC CIRT', 'Unassigned'][i % 5],
@@ -1564,7 +1587,7 @@ const UserManagementTab = () => {
     agency: '',
     specializations: [] as string[],
     badgeId: '',
-    clearanceLevel: 'Level 1'
+    accessLevel: 1
   });
 
   const agencies = [
@@ -1598,6 +1621,7 @@ const UserManagementTab = () => {
           status: data.status || 'Active',
           role: data.role,
           badgeId: data.badgeId || data.badgeNumber || 'N/A',
+          accessLevel: data.accessLevel || 1,
           ...data
         };
         if (data.role === 'investigator') invs.push(userObj);
@@ -1672,7 +1696,7 @@ const UserManagementTab = () => {
 
       toast.success('Registration request sent to system');
       setShowAddModal(false);
-      setNewInvestigator({ displayName: '', email: '', agency: '', specializations: [], badgeId: '', clearanceLevel: 'Level 1' });
+      setNewInvestigator({ displayName: '', email: '', agency: '', specializations: [], badgeId: '', accessLevel: 1 });
     } catch (e) {
       toast.error('Failed to register investigator');
     }
@@ -1721,7 +1745,16 @@ const UserManagementTab = () => {
         ) : (
           <table className="w-full text-left text-sm whitespace-nowrap">
             <thead className="bg-slate-50 text-slate-500 font-medium border-b border-slate-200">
-              <tr><th className="px-4 py-3">ID</th><th className="px-4 py-3">Name</th><th className="px-4 py-3">Agency</th><th className="px-4 py-3">Specialization</th><th className="px-4 py-3">Active/Closed</th><th className="px-4 py-3">Avg Time</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Actions</th></tr>
+              <tr>
+                <th className="px-4 py-3">ID</th>
+                <th className="px-4 py-3">Name</th>
+                <th className="px-4 py-3">Agency</th>
+                <th className="px-4 py-3">Lvl</th>
+                <th className="px-4 py-3">Specialization</th>
+                <th className="px-4 py-3">Active/Closed</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3">Actions</th>
+              </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {investigators.map((c, i) => (
@@ -1729,9 +1762,11 @@ const UserManagementTab = () => {
                   <td className="px-4 py-3 text-blue-600 font-medium">{c.id}</td>
                   <td className="px-4 py-3 text-slate-800">{c.name}</td>
                   <td className="px-4 py-3 text-slate-600">{c.agency}</td>
-                  <td className="px-4 py-3 text-slate-600">{c.spec}</td>
+                  <td className="px-4 py-3">
+                    <span className="px-2 py-0.5 bg-slate-100 rounded text-slate-600 font-bold text-[10px]">L{c.accessLevel}</span>
+                  </td>
+                  <td className="px-4 py-3 text-slate-600 truncate max-w-[150px]">{c.spec}</td>
                   <td className="px-4 py-3 text-slate-600">{c.activeCases} / {c.closed}</td>
-                  <td className="px-4 py-3 text-slate-500">{c.time}</td>
                   <td className="px-4 py-3"><span className={`px-2 py-1 text-[10px] rounded-full uppercase font-bold ${c.status === 'Active' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>{c.status}</span></td>
                   <td className="px-4 py-3 space-x-2">
                     <button onClick={() => handleViewUser(c)} className="text-blue-600 hover:text-blue-800 font-medium font-black uppercase text-[10px] tracking-widest bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-100 hover:bg-slate-100 transition-colors">Profile</button>
@@ -1773,6 +1808,12 @@ const UserManagementTab = () => {
                 <div className="space-y-2">
                   <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Service ID / Badge</label>
                   <input required type="text" value={newInvestigator.badgeId} onChange={e => setNewInvestigator({...newInvestigator, badgeId: e.target.value})} className="w-full px-4 py-3 rounded-2xl border border-slate-200 focus:ring-2 focus:ring-teal-500 outline-none transition-all font-medium text-sm" />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Access Level (1-5)</label>
+                  <select required value={newInvestigator.accessLevel} onChange={e => setNewInvestigator({...newInvestigator, accessLevel: parseInt(e.target.value)})} className="w-full px-4 py-3 rounded-2xl border border-slate-200 focus:ring-2 focus:ring-teal-500 outline-none transition-all font-black uppercase tracking-widest text-[10px] bg-slate-50">
+                    {[1, 2, 3, 4, 5].map(lvl => <option key={lvl} value={lvl}>Level {lvl} {lvl === 5 ? '(Maximum)' : ''}</option>)}
+                  </select>
                 </div>
               </div>
 
@@ -2114,7 +2155,7 @@ const SystemHealthTab = () => {
             {[
               { type: 'Warning', svc: 'Evidence Storage', msg: 'Timeout waiting for S3 bucket response.', time: '10 mins ago' },
               { type: 'Critical', svc: 'Auth Service', msg: 'Failed to to verify token signature (x4).', time: '1 hour ago' },
-              { type: 'Warning', svc: 'AI Engine', msg: 'Confidence threshold below 50% for DF-2026-1017.', time: '2 hours ago' },
+              { type: 'Warning', svc: 'AI Engine', msg: 'Confidence threshold below 50% for CF-2026-1017.', time: '2 hours ago' },
             ].map((err, i) => (
               <div key={i} className="p-3 border-l-4 border-slate-200 bg-slate-50 rounded-r-lg" style={{ borderLeftColor: err.type === 'Critical' ? '#EF4444' : '#F59E0B' }}>
                 <div className="flex items-center justify-between mb-1">
