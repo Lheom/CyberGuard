@@ -1,5 +1,6 @@
 {
   "name": "CyberGuard",
-  "description": "CyberGuard: A Unified Digital Forensics Case Management System - A unified platform for cybercrime reporting and evidence management.",
-  "requestFramePermissions": []
+  "description": "CyberGuard: A Unified Digital Forensics Case Management System - A unified platform for cybercrime reporting, automated routing, and manual administrative assignment.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

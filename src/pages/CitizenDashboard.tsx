@@ -664,6 +664,7 @@ const ReportPage: React.FC<{ t: any; setActivePage: (page: string) => void; setC
         citizenUid: user.uid,
         citizenName: name || user.displayName || 'Citizen',
         citizenPhone: phone,
+        nidLast4: nid.slice(-4),
         crimeType: selectedType || 'Other',
         description,
         aiClassification: aiSuggestion || null,
@@ -1313,6 +1314,7 @@ const TrackPage: React.FC<{ t: any }> = ({ t }) => {
       const q = query(
         collection(db, 'cases'), 
         where('caseId', '==', caseId.toUpperCase()), 
+        where('nidLast4', '==', nidTail),
         limit(1)
       );
       const snap = await getDocs(q);

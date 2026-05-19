@@ -296,8 +296,12 @@ const CaseDetails: React.FC = () => {
   const getStatusBadge = (status: string) => {
     switch (status) {
       case 'New': return <Badge variant="outline" className="bg-blue-500 text-white border-none px-3 py-1 shadow-sm">New</Badge>;
-      case 'Routed': return <Badge variant="outline" className="bg-indigo-600 text-white border-none px-3 py-1 shadow-sm">Routed</Badge>;
+      case 'Pending Manual Review': return <Badge variant="outline" className="bg-orange-500 text-white border-none px-3 py-1 shadow-sm">Awaiting Routing</Badge>;
+      case 'Pending Admin Verification': return <Badge variant="outline" className="bg-orange-400 text-white border-none px-3 py-1 shadow-sm">Verifying</Badge>;
+      case 'Routed': return <Badge variant="outline" className="bg-indigo-600 text-white border-none px-3 py-1 shadow-sm">Routed to Agency</Badge>;
       case 'Under Investigation': return <Badge variant="outline" className="bg-amber-600 text-white border-none px-3 py-1 shadow-sm">Investigating</Badge>;
+      case 'action_required': return <Badge variant="outline" className="bg-red-500 text-white border-none px-3 py-1 shadow-sm">Action Required</Badge>;
+      case 'Internal Review': return <Badge variant="outline" className="bg-purple-600 text-white border-none px-3 py-1 shadow-sm">Final Review</Badge>;
       case 'Resolved': return <Badge variant="outline" className="bg-emerald-600 text-white border-none px-3 py-1 shadow-sm">Resolved</Badge>;
       case 'Escalated': return <Badge variant="outline" className="bg-rose-600 text-white border-none px-3 py-1 shadow-sm">Escalated</Badge>;
       default: return <Badge variant="outline" className="bg-slate-500 text-white border-none px-3 py-1 shadow-sm">{status}</Badge>;

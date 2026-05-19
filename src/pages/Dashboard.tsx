@@ -100,7 +100,14 @@ const Dashboard: React.FC = () => {
     }
 
     const unsubscribe = onSnapshot(q, (snapshot) => {
-      const casesData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Case));
+      const casesData = snapshot.docs.map(doc => {
+        const data = doc.data();
+        return { 
+          id: doc.id, 
+          rawId: doc.id,
+          ...data 
+        } as Case;
+      });
       setCases(casesData);
       setLoading(false);
     }, (error) => {
@@ -278,7 +285,7 @@ const Dashboard: React.FC = () => {
         <TableBody>
           {data.map((c) => (
             <TableRow 
-              key={c.id} 
+              key={c.rawId} 
               className="cursor-pointer hover:bg-surface transition-colors duration-200 border-border group"
               onClick={() => navigate(`/case/${c.id}`)}
             >

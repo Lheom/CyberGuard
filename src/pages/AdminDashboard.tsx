@@ -628,72 +628,105 @@ const CaseManagementTab = () => {
   const [selectedRows, setSelectedRows] = useState<Set<string>>(new Set());
   
   const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
+  const [isAgencySelectionOpen, setIsAgencySelectionOpen] = useState(false);
   const [investigators, setInvestigators] = useState<any[]>([]);
   const [selectedInvestigator, setSelectedInvestigator] = useState('');
   const [isAssigning, setIsAssigning] = useState(false);
 
   const crimeTypes = ['Financial Fraud', 'Harassment', 'Identity Theft', 'Hacking', 'CSAM', 'Mobile Banking Fraud', 'SIM Swap', 'Other'];
-  const agencies = ['PCSWC', 'DMP CCD', 'CID', 'BTRC CIRT', 'CTTC'];
+  const agencies = [
+    "PCSWC — Cyber Support for Women & Children",
+    "Dhaka Metropolitan Police — Cyber Crime Division",
+    "CID — Cyber Police Centre",
+    "BTRC CIRT",
+    "Counter Terrorism and Transnational Crime Unit (CTTC)"
+  ];
+
+  const getShortAgency = (longName: string) => {
+    if (longName.includes('PCSWC')) return 'PCSWC';
+    if (longName.includes('Dhaka')) return 'DMP-CCD';
+    if (longName.includes('CID')) return 'CID';
+    if (longName.includes('BTRC')) return 'BTRC-CIRT';
+    if (longName.includes('Counter Terrorism')) return 'CTTC';
+    return longName;
+  };
 
   useEffect(() => {
+    const mapDoc = (doc: any) => {
+      const data = doc.data();
+      return {
+        rawId: doc.id,
+        id: data.caseId || doc.id,
+        complainant: data.citizenName || 'Unknown',
+        crimeType: data.crimeType || 'Unknown',
+        agency: data.assignedAgency || 'Unassigned',
+        investigator: data.assignedInvestigatorName || 'Unassigned',
+        investigatorUid: data.assignedInvestigatorUid || null,
+        status: data.status || 'New',
+        priority: data.severity || 'Medium',
+        submitted: data.createdAt ? new Date(data.createdAt.seconds * 1000).toLocaleDateString() : 'Just now',
+        createdAt: data.createdAt,
+        updated: data.updatedAt ? new Date(data.updatedAt.seconds * 1000).toLocaleDateString() : 'Just now',
+        description: data.description || '',
+        raw: data
+      };
+    };
+
     let q = query(collection(db, 'cases'), orderBy('createdAt', 'desc'));
     
-    if (showUnassignedOnly) {
-      q = query(
-        collection(db, 'cases'), 
-        where('assignedInvestigatorUid', '==', null),
-        orderBy('createdAt', 'desc')
-      );
-    }
-
+    // We fetch all cases to allow robust filtering and category switching
+    // In a massive app we'd use more narrow queries, but here this ensures all filters work together.
     const unsub = onSnapshot(q, (snap) => {
-      setCases(snap.docs.map(doc => {
-         const data = doc.data();
-         return {
-           rawId: doc.id,
-           id: data.caseId || doc.id,
-           complainant: data.citizenName || 'Unknown',
-           crimeType: data.crimeType || 'Unknown',
-           agency: data.assignedAgency || 'Unassigned',
-           investigator: data.assignedInvestigatorName || 'Unassigned',
-           investigatorUid: data.assignedInvestigatorUid || null,
-           status: data.status || 'New',
-           priority: data.severity || 'Medium',
-           submitted: data.createdAt ? new Date(data.createdAt.seconds * 1000).toLocaleDateString() : 'Just now',
-           createdAt: data.createdAt,
-           updated: data.updatedAt ? new Date(data.updatedAt.seconds * 1000).toLocaleDateString() : 'Just now',
-           description: data.description || '',
-           raw: data
-         };
-      }));
+      setCases(snap.docs.map(mapDoc));
     }, (err) => {
       console.error("Cases fetch error:", err);
-      // If index is missing, we fallback to client-side filter
-      if (err.message.includes('index')) {
-        onSnapshot(query(collection(db, 'cases'), orderBy('createdAt', 'desc')), (snap) => {
-          setCases(snap.docs.map(doc => ({ /* mapping same as above */ })));
-        });
-      }
+      // Fallback if index fails
+      onSnapshot(collection(db, 'cases'), (snap) => {
+        setCases(snap.docs.map(mapDoc));
+      });
     });
     return () => unsub();
-  }, [showUnassignedOnly]);
+  }, []);
 
   const filteredCases = React.useMemo(() => {
     return cases.filter(c => {
+      // 1. Unassigned Category Filter
+      // The user wants to see cases awaiting agency choice (agency === 'Unassigned')
+      // OR cases routed but awaiting investigator (agency !== 'Unassigned' && investigatorUid === null)
+      if (showUnassignedOnly) {
+        const isAgencyUnassigned = c.agency === 'Unassigned' || !c.agency;
+        const isInvestigatorUnassigned = c.investigatorUid === null;
+        if (!isAgencyUnassigned && !isInvestigatorUnassigned) return false;
+      }
+
+      // 2. Dropdown Filters
       const matchStatus = filters.status === 'all' || c.status === filters.status;
       const matchCrime = filters.crimeType === 'all' || c.crimeType === filters.crimeType;
-      const matchAgency = filters.agency === 'all' || c.agency === filters.agency;
+      
+      // Match agency regardless of short/long name
+      const matchAgency = filters.agency === 'all' || 
+        c.agency === filters.agency || 
+        getShortAgency(c.agency) === filters.agency;
+      
+      // 3. Search Filter
       const matchSearch = !filters.search || 
         c.id.toLowerCase().includes(filters.search.toLowerCase()) || 
         c.complainant.toLowerCase().includes(filters.search.toLowerCase());
       
+      // 4. Date Range Filter
       const caseDate = c.createdAt ? new Date(c.createdAt.seconds * 1000) : new Date();
-      const matchDateFrom = !filters.dateFrom || caseDate >= new Date(filters.dateFrom);
-      const matchDateTo = !filters.dateTo || caseDate <= new Date(filters.dateTo);
+      const caseDateDay = new Date(caseDate);
+      caseDateDay.setHours(0, 0, 0, 0);
+
+      const matchDateFrom = !filters.dateFrom || caseDateDay >= new Date(filters.dateFrom);
+      const dateToCompare = filters.dateTo ? new Date(filters.dateTo) : null;
+      if (dateToCompare) dateToCompare.setHours(23, 59, 59, 999);
+      
+      const matchDateTo = !dateToCompare || caseDateDay <= dateToCompare;
 
       return matchStatus && matchCrime && matchAgency && matchSearch && matchDateFrom && matchDateTo;
     });
-  }, [cases, filters]);
+  }, [cases, filters, showUnassignedOnly]);
 
   const isFilterActive = filters.status !== 'all' || filters.crimeType !== 'all' || filters.agency !== 'all' || filters.search !== '' || filters.dateFrom !== '' || filters.dateTo !== '';
 
@@ -831,7 +864,8 @@ const CaseManagementTab = () => {
            >
              <option value="all">Statuses: All</option>
              <option value="New">New</option>
-             <option value="Routed">Routed</option>
+             <option value="Pending Manual Review">Pending Manual Review</option>
+             <option value="Pending Admin Verification">Pending Admin Verification</option>
              <option value="Under Investigation">Under Investigation</option>
              <option value="Resolved">Resolved</option>
              <option value="Escalated">Escalated</option>
@@ -852,7 +886,7 @@ const CaseManagementTab = () => {
              className="px-4 py-2 border border-slate-200 rounded-xl text-xs font-bold text-slate-600 outline-none focus:ring-2 focus:ring-teal-500 transition-all bg-white"
            >
              <option value="all">Agencies: All</option>
-             {agencies.map(a => <option key={a} value={a}>{a}</option>)}
+             {agencies.map(a => <option key={getShortAgency(a)} value={getShortAgency(a)}>{getShortAgency(a)}</option>)}
            </select>
 
            <div className="flex items-center gap-2">
@@ -956,7 +990,7 @@ const CaseManagementTab = () => {
                 </td>
               </tr>
             ) : displayedCases.map(c => (
-              <tr key={c.id} className="hover:bg-slate-50 cursor-pointer transition-colors" onClick={() => { setSelectedCase(c); setActiveCaseTab('Overview'); }}>
+              <tr key={c.rawId} className="hover:bg-slate-50 cursor-pointer transition-colors" onClick={() => { setSelectedCase(c); setActiveCaseTab('Overview'); }}>
                 <td className="px-6 py-4 w-10" onClick={e => e.stopPropagation()}>
                   <input type="checkbox" className="rounded border-slate-300 text-teal-600 focus:ring-teal-500 w-4 h-4" 
                     checked={selectedRows.has(c.id)} onChange={() => toggleRow(c.id)} 
@@ -966,9 +1000,23 @@ const CaseManagementTab = () => {
                 <td className="px-6 py-4 text-slate-800 font-bold">{c.complainant}</td>
                 <td className="px-6 py-4 text-slate-600">{c.crimeType}</td>
                 <td className="px-6 py-4 text-slate-600">
-                   <span className="px-2 py-0.5 bg-slate-100 text-slate-500 rounded text-[10px] font-bold">
-                     {c.agency}
-                   </span>
+                  <div className="flex items-center gap-2">
+                    <span className="px-2 py-0.5 bg-slate-100 text-slate-500 rounded text-[10px] font-bold">
+                      {getShortAgency(c.agency)}
+                    </span>
+                    {c.agency === 'Unassigned' && (
+                      <button 
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedCase(c);
+                          setActiveCaseTab('Overview');
+                        }}
+                        className="text-[9px] font-black uppercase text-teal-600 hover:text-teal-700 bg-teal-50 px-2 py-0.5 rounded border border-teal-100"
+                      >
+                        Assign
+                      </button>
+                    )}
+                  </div>
                 </td>
                 <td className="px-6 py-4 text-slate-600 font-medium">
                   {c.investigator === 'Unassigned' ? (
@@ -1077,8 +1125,50 @@ const CaseManagementTab = () => {
                        </div>
 
                        <div>
-                         <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Assignment</h4>
+                         <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Agency Assignment</h4>
+                         <div className="flex flex-col gap-3">
+                           <select 
+                             value={sc.agency === 'Unassigned' || !sc.agency ? '' : sc.agency}
+                             onChange={async (e) => {
+                               const newAgency = e.target.value;
+                               if (!newAgency) return;
+                               try {
+                                 const docRef = doc(db, 'cases', sc.rawId || sc.id);
+                                 await updateDoc(docRef, {
+                                   assignedAgency: newAgency,
+                                   status: sc.status === 'New' ? 'Routed' : sc.status,
+                                   statusHistory: arrayUnion({
+                                     status: 'Agency Assigned',
+                                     timestamp: new Date().toISOString(),
+                                     actor: 'Admin',
+                                     note: `Manually assigned to ${getShortAgency(newAgency)}`
+                                   }),
+                                   updatedAt: new Date()
+                                 });
+                                 toast.success(`Assigned to ${getShortAgency(newAgency)}`);
+                               } catch (err) {
+                                 toast.error('Failed to assign agency');
+                               }
+                             }}
+                             className="w-full p-4 border border-slate-200 rounded-2xl text-sm font-bold bg-slate-50 focus:ring-2 focus:ring-teal-500 outline-none"
+                           >
+                             <option value="">Select Target Agency...</option>
+                             {agencies.map(a => (
+                               <option key={a} value={a}>{a}</option>
+                             ))}
+                           </select>
+                           {(sc.agency !== 'Unassigned' && sc.agency) && (
+                             <p className="text-[10px] font-medium text-slate-400 px-1 italic">
+                               * Agency established. You can re-route if necessary.
+                             </p>
+                           )}
+                          </div>
+                        </div>
+
+                        <div>
+                          <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Investigator Assignment</h4>
                          <select 
+                           disabled={!sc.agency || sc.agency === 'Unassigned'}
                            onChange={async (e) => {
                               try {
                                 const docRef = doc(db, 'cases', sc.rawId || sc.id);
@@ -1123,18 +1213,18 @@ const CaseManagementTab = () => {
                          >
                            <option value="">Select an investigator...</option>
                            {investigators.map(inv => (
-                             <option key={inv.id} value={inv.id}>{inv.displayName} - {inv.agency || 'Various'}</option>
+                             <option key={inv.id} value={inv.id}>{inv.displayName} - {getShortAgency(inv.agency || 'Various')}</option>
                            ))}
                          </select>
                        </div>
 
-                  <div>
-                    <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Admin Internal Notes</h4>
-                    <textarea className="w-full p-4 border border-slate-200 rounded-2xl text-sm outline-none focus:ring-2 focus:ring-teal-500 bg-slate-50 font-medium" rows={3} placeholder="Add a secure internal note..."></textarea>
-                    <div className="flex justify-end mt-3">
-                      <button onClick={() => toast.success('Note saved successfully.')} className="px-6 py-2.5 bg-slate-900 text-white text-xs font-black uppercase tracking-widest rounded-xl hover:bg-slate-800 transition-colors">Save Note</button>
-                    </div>
-                  </div>
+                        <div>
+                          <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Admin Internal Notes</h4>
+                          <textarea className="w-full p-4 border border-slate-200 rounded-2xl text-sm outline-none focus:ring-2 focus:ring-teal-500 bg-slate-50 font-medium" rows={3} placeholder="Add a secure internal note..."></textarea>
+                          <div className="flex justify-end mt-3">
+                            <button onClick={() => toast.success('Note saved successfully.')} className="px-6 py-2.5 bg-slate-900 text-white text-xs font-black uppercase tracking-widest rounded-xl hover:bg-slate-800 transition-colors">Save Note</button>
+                          </div>
+                        </div>
                 </div>
               )}
 
@@ -1352,8 +1442,8 @@ const AIRoutingMonitorTab = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {decisions.map((d, i) => (
-                <tr key={i}>
+              {decisions.map((d) => (
+                <tr key={d.rawId}>
                   <td className="px-4 py-3 font-medium text-blue-600">{d.id}</td>
                   <td className="px-4 py-3 text-slate-700">{d.type}</td>
                   <td className="px-4 py-3">
@@ -1626,9 +1716,13 @@ const UserManagementTab = () => {
       const field = user.role === 'citizen' ? 'citizenUid' : 'assignedInvestigatorUid';
       const q = query(collection(db, 'cases'), where(field, '==', user.rawId), limit(10));
       const snap = await getDocs(q);
-      setUserCases(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      setUserCases(snap.docs.map(d => ({ 
+        rawId: d.id, 
+        id: d.data().caseId || d.id, 
+        ...d.data() 
+      })));
     } catch (e) {
-      console.error(e);
+      console.error("Failed to load user cases:", e);
       setUserCases([]);
     }
   };
@@ -1709,8 +1803,8 @@ const UserManagementTab = () => {
               <tr><th className="px-4 py-3">ID</th><th className="px-4 py-3">Name</th><th className="px-4 py-3">Phone</th><th className="px-4 py-3">Email</th><th className="px-4 py-3">Cases</th><th className="px-4 py-3">Last Active</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Actions</th></tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {citizens.map((c, i) => (
-                <tr key={i} className="hover:bg-slate-50">
+              {citizens.map((c) => (
+                <tr key={c.rawId} className="hover:bg-slate-50">
                   <td className="px-4 py-3 text-blue-600 font-medium">{c.id}</td>
                   <td className="px-4 py-3 text-slate-800">{c.name}</td>
                   <td className="px-4 py-3 text-slate-600">{c.phone}</td>
@@ -1743,8 +1837,8 @@ const UserManagementTab = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {investigators.map((c, i) => (
-                <tr key={i} className="hover:bg-slate-50">
+              {investigators.map((c) => (
+                <tr key={c.rawId} className="hover:bg-slate-50">
                   <td className="px-4 py-3 text-blue-600 font-medium">{c.id}</td>
                   <td className="px-4 py-3 text-slate-800">{c.name}</td>
                   <td className="px-4 py-3 text-slate-600">{c.agency}</td>
@@ -1887,7 +1981,7 @@ const UserManagementTab = () => {
                 ) : (
                   <div className="space-y-3">
                     {userCases.map(c => (
-                      <div key={c.id} onClick={() => { setIsViewDrawerOpen(false); /* should nav to case? */ }} className="p-5 bg-white border border-slate-100 rounded-[1.5rem] shadow-sm flex items-center justify-between hover:border-teal-200 hover:shadow-md transition-all cursor-pointer group">
+                      <div key={c.rawId} onClick={() => { setIsViewDrawerOpen(false); /* should nav to case? */ }} className="p-5 bg-white border border-slate-100 rounded-[1.5rem] shadow-sm flex items-center justify-between hover:border-teal-200 hover:shadow-md transition-all cursor-pointer group">
                         <div>
                            <p className="text-sm font-black text-slate-800 group-hover:text-teal-600 transition-colors uppercase tracking-tight">{c.caseId || c.id}</p>
                            <p className="text-[10px] font-bold text-slate-500 mt-0.5">{c.crimeType}</p>
@@ -1992,9 +2086,9 @@ const EvidenceVaultTab = () => {
           <thead className="bg-slate-50 text-slate-500 font-medium border-b border-slate-200">
             <tr><th className="px-4 py-3">Evidence ID</th><th className="px-4 py-3">Case ID</th><th className="px-4 py-3">File Type</th><th className="px-4 py-3">Size</th><th className="px-4 py-3">Uploaded By</th><th className="px-4 py-3">Upload Time</th><th className="px-4 py-3">Hash (SHA-256)</th><th className="px-4 py-3">Integrity</th></tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
-            {evidenceList.map((e, i) => (
-              <tr key={i} className="hover:bg-slate-50">
+          <tbody className="divide-y divide-slate-50 text-slate-700">
+            {evidenceList.map((e) => (
+              <tr key={e.id} className="hover:bg-slate-50">
                 <td className="px-4 py-3 text-blue-600 font-medium">{e.id}</td>
                 <td className="px-4 py-3 text-slate-600">{e.caseId}</td>
                 <td className="px-4 py-3 text-slate-800">{e.fileType || 'File'}</td>

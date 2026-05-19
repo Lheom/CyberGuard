@@ -2,98 +2,104 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     
-    // --- ADMIN OVERRIDE ---
-    // Specifically allow yourself and the team full access
-    match /{document=**} {
-      allow read, write: if request.auth != null && 
-        request.auth.token.email.lower() in ["leomeehal@gmail.com", "mchowdhurywork@gmail.com"];
-    }
-
-    // --- GLOBAL SAFETY ---
+    // --- GLOBAL SAFETY NET ---
     match /{document=**} {
       allow read, write: if false;
     }
     
-    // Helper Primitives
+    // helper functions
+    function isValidId(id) { 
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); 
+    }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
     function isSignedIn() { return request.auth != null; }
-    function isOwner(userId) { return isSignedIn() && request.auth.uid == userId; }
     
-    function getUserData() { 
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; 
+    function getUserData(uid) { 
+      return get(/databases/$(database)/documents/users/$(uid)).data; 
     }
     
     function isAdmin() {
       return isSignedIn() && (
-        request.auth.token.email.lower() in ["leomeehal@gmail.com", "mchowdhurywork@gmail.com"] ||
-        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && getUserData().role == 'admin')
+        ('email' in request.auth.token && request.auth.token.email.lower() in ["leomeehal@gmail.com", "mchowdhurywork@gmail.com", "msakib203042@bscse.uiu.ac.bd"]) ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin')
       );
     }
     
     function isInvestigator() {
-      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) && getUserData().role == 'investigator';
+      return isSignedIn() && (
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'investigator')
+      );
     }
-    
-    function isStaff() {
-      return isAdmin() || isInvestigator();
-    }
+
+    function isStaff() { return isAdmin() || isInvestigator(); }
+    function isOwner(uid) { return isSignedIn() && request.auth.uid == uid; }
 
     // --- USERS ---
     match /users/{userId} {
-      allow read: if isSignedIn() && (isOwner(userId) || isStaff());
-      allow create: if isSignedIn() && isOwner(userId);
-      allow update: if isSignedIn() && (isAdmin() || isOwner(userId));
+      function isValidUser(data) {
+        return data.uid == userId &&
+               data.email is string && data.email.size() <= 128 &&
+               data.role in ['citizen', 'investigator', 'admin'] &&
+               data.createdAt is string;
+      }
+
+      allow read: if isSignedIn() && (isOwner(userId) || isAdmin() || (isInvestigator() && resource.data.agency == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.agency));
+      allow create: if isSignedIn() && isOwner(userId) && isValidUser(incoming());
+      allow update: if isSignedIn() && (
+        (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'lastActive', 'phone'])) ||
+        isAdmin()
+      );
 
       match /notifications/{notifId} {
         allow read: if isOwner(userId);
-        allow write: if isSignedIn(); // Allow system or other users (investigators) to notify
+        allow write: if isStaff(); 
       }
     }
-    
+
     // --- CASES ---
     match /cases/{caseId} {
-      allow read: if isSignedIn() && (resource.data.citizenUid == request.auth.uid || isStaff());
-      allow create: if isSignedIn();
-      allow update: if isSignedIn() && (resource.data.citizenUid == request.auth.uid || isStaff());
-      allow delete: if isAdmin();
-
-      match /{allSubcollections=**} {
-        allow read: if isSignedIn() && (get(/databases/$(database)/documents/cases/$(caseId)).data.citizenUid == request.auth.uid || isStaff());
-        allow write: if isSignedIn() && (get(/databases/$(database)/documents/cases/$(caseId)).data.citizenUid == request.auth.uid || isStaff());
+      function isValidCase(data) {
+        return data.caseId is string && data.caseId.size() <= 20 &&
+               data.citizenUid is string &&
+               data.crimeType is string &&
+               data.status is string &&
+               data.severity in ['Low', 'Medium', 'High'] &&
+               data.nidLast4 is string && data.nidLast4.size() == 4;
       }
+
+      // Read access: Owner, Assigned Investigator, or Admin
+      allow read: if isSignedIn() && (
+        resource.data.citizenUid == request.auth.uid || 
+        resource.data.assignedInvestigatorUid == request.auth.uid ||
+        isAdmin()
+      );
+      
+      // Allow creation by any verified user for themselves
+      allow create: if isSignedIn() && incoming().citizenUid == request.auth.uid && isValidCase(incoming());
+      
+      allow update: if isSignedIn() && (
+        isAdmin() || 
+        // Investigator actions: update status, assignment, investigation notes
+        (resource.data.assignedInvestigatorUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'statusHistory', 'assignedInvestigatorUid', 'assignedInvestigatorName', 'updatedAt', 'investigationLog', 'routingDecision'])) ||
+        // Citizen response actions
+        (resource.data.citizenUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['updatedAt', 'evidenceFiles', 'additionalInfoResponse']))
+      );
+
+      allow delete: if isAdmin();
     }
     
-    // --- APP WIDE DATA ---
+    // --- APP DATA ---
+    match /routingRules/{ruleId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
     
     match /auditLogs/{logId} {
       allow read: if isStaff();
       allow create: if isSignedIn();
     }
     
-    match /pendingActions/{actionId} {
-      allow read: if isStaff();
-      allow write: if isSignedIn();
-    }
-
-    match /routingRules/{ruleId} {
-      allow read: if isSignedIn();
-      allow write: if isAdmin();
-    }
-
-    match /rerouteRequests/{reqId} {
-      allow read: if isStaff();
-      allow write: if isStaff();
-    }
-
-    match /routingDecisions/{decId} {
-      allow read: if isStaff();
-      allow write: if isStaff();
-    }
-
-    match /metadata/stats {
-      allow read: if isSignedIn();
-      allow write: if isSignedIn();
-    }
-
     match /test/connection {
       allow read: if true;
     }

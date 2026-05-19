@@ -22,8 +22,9 @@ export interface UserProfile {
 export type CaseStatus = 'pending' | 'assigned' | 'investigating' | 'reviewing' | 'resolved' | 'closed';
 
 export interface Case {
-  id: string;
-  caseId: string;
+  id: string;      // Formatted tracking ID (e.g., CF-2026-1001) or Firestore ID
+  rawId: string;   // Always the Firestore document ID
+  caseId: string;  // Explicit formatted tracking ID
   citizenUid: string;
   citizenName: string;
   crimeType: string;

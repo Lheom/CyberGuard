@@ -209,16 +209,17 @@ const InvestigatorDashboard = () => {
 
 const MyCasesView = ({ cases, onOpenCase, showToast }: any) => {
   const columns = [
-    { id: 'Routed', label: 'New Queued', color: 'bg-blue-600' },
-    { id: 'Under Investigation', label: 'Processing', color: 'bg-teal-600' },
-    { id: 'action_required', label: 'Awaiting Info', color: 'bg-orange-600' },
-    { id: 'Escalated', label: 'Priority Escalation', color: 'bg-red-600' },
+    { id: 'Under Investigation', label: 'In Progress', color: 'bg-blue-600' },
+    { id: 'action_required', label: 'Action Required', color: 'bg-orange-600' },
+    { id: 'Internal Review', label: 'Review', color: 'bg-indigo-600' },
+    { id: 'Escalated', label: 'Escalated', color: 'bg-red-600' },
+    { id: 'Resolved', label: 'Resolved', color: 'bg-emerald-600' },
   ];
 
   const stats = {
     active: cases.filter((c: any) => c.status !== 'Resolved' && c.status !== 'Closed').length,
     critical: cases.filter((c: any) => c.priority === 'High' && c.status !== 'Resolved').length,
-    pending: cases.filter((c: any) => c.status === 'action_required').length,
+    pending: cases.filter((c: any) => c.status === 'action_required' || c.status === 'Pending Your Response').length,
     resolved: cases.filter((c: any) => c.status === 'Resolved').length,
   };
 
@@ -290,7 +291,7 @@ const MyCasesView = ({ cases, onOpenCase, showToast }: any) => {
             <div className="flex-1 space-y-6 min-h-[400px]">
               {cases.filter((c:any) => c.status === col.id).map((item:any) => (
                 <div 
-                  key={item.id}
+                  key={item.rawId}
                   draggable
                   onDragStart={(e) => handleDragStart(e, item.id)}
                   className="bg-white p-8 rounded-[2.5rem] border border-slate-100 shadow-sm hover:shadow-2xl hover:border-teal-400 cursor-grab active:cursor-grabbing transition-all group relative overflow-hidden"
@@ -301,9 +302,6 @@ const MyCasesView = ({ cases, onOpenCase, showToast }: any) => {
                   <div className="flex items-center justify-between mb-6 relative z-10">
                     <span className="text-[10px] font-black text-slate-400 tracking-widest uppercase italic">{item.id}</span>
                     <div className="flex items-center gap-2">
-                      <div className={`px-2.5 py-1 rounded-full text-[9px] font-black uppercase ${item.status === 'investigating' ? 'bg-amber-50 text-amber-600' : 'bg-teal-50 text-teal-600'}`}>
-                        {item.status === 'investigating' ? 'Flagged' : 'Auto-Routed'}
-                      </div>
                       <div className={`px-2.5 py-1 rounded-full text-[9px] font-black uppercase ${item.priority === 'High' ? 'bg-rose-50 text-rose-600' : 'bg-emerald-50 text-emerald-600'}`}>
                         {item.priority}
                       </div>
@@ -377,7 +375,7 @@ const CaseWorkbenchView = ({ cases, setCases, selectedId, setSelectedId, showToa
         <div className="flex-1 overflow-y-auto p-4 space-y-3 scrollbar-hide">
            {cases.map((c: any) => (
               <button 
-                key={c.id} 
+                key={c.rawId} 
                 onClick={() => setSelectedId(c.id)}
                 className={`w-full p-6 rounded-[2.5rem] text-left transition-all group relative overflow-hidden ${
                   activeCase.id === c.id 
