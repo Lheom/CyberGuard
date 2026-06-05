@@ -53,7 +53,7 @@ service cloud.firestore {
 
       match /notifications/{notifId} {
         allow read: if isOwner(userId);
-        allow write: if isStaff(); 
+        allow write: if isStaff() || isOwner(userId); 
       }
     }
 
@@ -87,6 +87,14 @@ service cloud.firestore {
       );
 
       allow delete: if isAdmin();
+      
+      match /evidence/{docId} {
+        allow read, write: if isSignedIn();
+      }
+      
+      match /privateNotes/{docId} {
+        allow read, write: if isStaff();
+      }
     }
     
     // --- APP DATA ---
@@ -98,6 +106,29 @@ service cloud.firestore {
     match /auditLogs/{logId} {
       allow read: if isStaff();
       allow create: if isSignedIn();
+    }
+    
+    match /metadata/{document=**} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn(); // Allow incrementing stats for any signed-in user who creates a case
+    }
+    
+    match /adminFlags/{flagId} {
+      allow read: if isStaff();
+      allow create: if isSignedIn();
+      allow write: if isAdmin();
+    }
+    
+    match /rerouteRequests/{reqId} {
+      allow read, write: if isStaff();
+    }
+    
+    match /pendingReports/{reportId} {
+      allow read, write: if isStaff();
+    }
+    
+    match /pendingActions/{actionId} {
+      allow read, write: if isStaff();
     }
     
     match /test/connection {

@@ -348,6 +348,20 @@ const CaseWorkbenchView = ({ cases, setCases, selectedId, setSelectedId, showToa
 
   const [lightboxEv, setLightboxEv] = useState<any>(null);
 
+  if (!activeCase) {
+    return (
+      <div className="flex h-full items-center justify-center bg-white rounded-[3rem] border border-slate-100 shadow-sm p-10">
+        <div className="text-center space-y-4">
+          <div className="w-16 h-16 bg-slate-50 text-slate-400 rounded-full flex items-center justify-center mx-auto">
+            <Briefcase className="w-8 h-8" />
+          </div>
+          <h3 className="text-xl font-black text-slate-800 uppercase tracking-tight">No Cases Assigned</h3>
+          <p className="text-slate-500 font-medium">You do not have any cases in your work queue.</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex gap-10 h-full overflow-hidden pb-12 relative">
       <AnimatePresence>
@@ -670,7 +684,6 @@ const CaseWorkbenchView = ({ cases, setCases, selectedId, setSelectedId, showToa
                          if (!val) return;
                          if (!activeCase.rawId) return toast.error('Mock case, cannot save.');
                          try {
-                           const { serverTimestamp } = await import('firebase/firestore');
                            await updateDoc(doc(db, 'cases', activeCase.rawId), { 
                              investigationLog: arrayUnion({
                                note: val,
@@ -706,7 +719,6 @@ const CaseWorkbenchView = ({ cases, setCases, selectedId, setSelectedId, showToa
                        toast.success('Queuing report for compilation...');
                        if (!activeCase.rawId) return toast.error('Mock case, cannot generate report.');
                        try {
-                         const { serverTimestamp } = await import('firebase/firestore');
                          await addDoc(collection(db, 'pendingReports'), {
                            caseId: activeCase.rawId,
                            investigatorUid: auth.currentUser?.uid || 'Unknown',

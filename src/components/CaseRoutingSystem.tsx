@@ -15,7 +15,7 @@ import { db } from '../firebase';
 import { 
   collection, query, where, onSnapshot, doc, 
   updateDoc, deleteDoc, addDoc, serverTimestamp, 
-  getDoc, writeBatch, orderBy, limit 
+  getDoc, writeBatch, orderBy, limit, arrayUnion 
 } from 'firebase/firestore';
 import { formatDistanceToNow } from 'date-fns';
 
@@ -693,7 +693,7 @@ const InvestigatorView = ({ caseId = "CF-2026-0891" }) => {
     const q = query(collection(db, 'cases'), where('caseId', '==', caseId), limit(1));
     const unsub = onSnapshot(q, (snap) => {
       if (!snap.empty) {
-        setCaseData(snap.docs[0].data());
+        setCaseData({ ...snap.docs[0].data(), rawId: snap.docs[0].id });
       }
       setLoading(false);
     });
@@ -810,12 +810,25 @@ const InvestigatorView = ({ caseId = "CF-2026-0891" }) => {
           </div>
         ) : (
           <button onClick={async () => {
+            const target = window.prompt("Which agency should this be transferred to? (e.g., PCSWC, DMP)");
+            if (!target) return;
+            const reason = window.prompt("Reason for transfer?");
+            if (!reason) return;
+            
             setFlagSubmitted(true);
             try {
+              await addDoc(collection(db, 'rerouteRequests'), {
+                caseId: caseId,
+                caseRawId: caseData?.rawId || '',
+                requestedBy: 'Investigator',
+                currentAgency: caseData?.assignedAgency || 'Unknown',
+                targetAgency: target,
+                reason: reason,
+                status: 'Pending',
+                createdAt: serverTimestamp(),
+              });
+              
               const { createNotification } = await import('../lib/notifications');
-              // Assuming there is an admin collection or querying for admins
-              // We'll write to a known admin uid if present, else just a generic "admin" collection
-              // For now, we will create the notification against a dummy "admin" uid.
               await createNotification('admin', {
                  type: 'reroute_pending',
                  title: 'Reroute Pending',
@@ -842,7 +855,28 @@ const InvestigatorView = ({ caseId = "CF-2026-0891" }) => {
               <p className="text-xs text-slate-500 mb-6 font-medium">Select a sub-division within your agency to transfer this case to. The receiving investigator will be notified immediately.</p>
               <div className="space-y-3 mb-8">
                 {agencySubdivisions.map((sub, i) => (
-                  <button key={i} onClick={() => { setShowInternalReassign(false); toast.success(`Case reassigned to ${sub}`); }} className="w-full text-left p-4 rounded-2xl border border-slate-200 hover:border-teal-500 hover:bg-teal-50 transition-all font-bold text-sm text-slate-700">
+                  <button key={i} onClick={async () => {
+                    setShowInternalReassign(false); 
+                    try {
+                      if (caseData?.rawId) {
+                        await updateDoc(doc(db, 'cases', caseData.rawId), {
+                          assignedAgency: sub,
+                          updatedAt: serverTimestamp(),
+                          statusHistory: arrayUnion({
+                            status: 'Internally Reassigned',
+                            timestamp: new Date().toISOString(),
+                            actor: 'Investigator',
+                            note: `Internally assigned to ${sub}`
+                          })
+                        });
+                        toast.success(`Case reassigned to ${sub}`); 
+                      } else {
+                        toast.error('Cannot reassign mock case.');
+                      }
+                    } catch (e) {
+                      toast.error('Reassignment failed.');
+                    }
+                  }} className="w-full text-left p-4 rounded-2xl border border-slate-200 hover:border-teal-500 hover:bg-teal-50 transition-all font-bold text-sm text-slate-700">
                     {sub}
                   </button>
                 ))}

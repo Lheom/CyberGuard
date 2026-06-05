@@ -13,7 +13,7 @@ import {
 import { signOut } from 'firebase/auth';
 import { auth, db } from '../firebase';
 import { 
-  collection, query, where, getDocs, doc, updateDoc, arrayUnion, 
+  collection, query, where, getDocs, doc, updateDoc, arrayUnion, getDoc,
   onSnapshot, orderBy, setDoc, serverTimestamp, addDoc, limit, writeBatch 
 } from 'firebase/firestore';
 import { useNavigate } from 'react-router-dom';
@@ -1694,7 +1694,8 @@ const UserManagementTab = () => {
           closed: data.closedCases || 0,
           reportedCases: data.reportedCases || 0,
           lastActive: data.lastActive ? new Date(data.lastActive.seconds * 1000).toLocaleDateString() : 'Unknown',
-          status: data.status || 'Active',
+          status: data.status === 'Suspended' ? 'Suspended' : 
+                   (data.role === 'investigator' && data.isVerified === false ? 'Pending' : 'Active'),
           role: data.role,
           badgeId: data.badgeId || data.badgeNumber || 'N/A',
           accessLevel: data.accessLevel || 1,
@@ -1730,12 +1731,17 @@ const UserManagementTab = () => {
   const handleSuspend = async (uid: string, name: string, currentStatus: string) => {
     const newStatus = currentStatus === 'Active' ? 'Suspended' : 'Active';
     const isActive = newStatus === 'Active';
+    const updatePayload: any = {
+      status: newStatus,
+      isActive: isActive,
+      updatedAt: serverTimestamp()
+    };
+    if (currentStatus === 'Pending') {
+      updatePayload.isVerified = true;
+    }
+    
     try {
-      await updateDoc(doc(db, 'users', uid), {
-         status: newStatus,
-         isActive: isActive,
-         updatedAt: serverTimestamp()
-      });
+      await updateDoc(doc(db, 'users', uid), updatePayload);
       
       await addDoc(collection(db, 'pendingActions'), {
          type: isActive ? 'ENABLE_USER' : 'DISABLE_USER',
@@ -2045,7 +2051,6 @@ const EvidenceVaultTab = () => {
         // We update each case doc with updated evidence files
         for (const [caseId, _] of Array.from(casesMap.entries())) {
            const caseDocRef = doc(db, 'cases', caseId);
-           const { getDoc } = await import('firebase/firestore');
            const docSnap = await getDoc(caseDocRef);
            if (docSnap.exists()) {
              const data = docSnap.data();

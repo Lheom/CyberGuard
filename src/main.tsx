@@ -6,21 +6,20 @@ import './index.css';
 // Suppress benign Vite WebSocket connection errors that occur due to the environment's proxy setup.
 if (typeof window !== 'undefined') {
   window.addEventListener('unhandledrejection', (event) => {
-    const reasonStr = typeof event.reason === 'string' ? event.reason : event.reason?.message || '';
+    const reasonStr = event.reason ? (event.reason.stack || event.reason.message || String(event.reason)) : '';
     if (reasonStr.includes('WebSocket closed without opened') || 
         reasonStr.includes('failed to connect to websocket')) {
       event.preventDefault();
-      // Optional: stop propagation if needed
       event.stopImmediatePropagation();
     }
   });
 
   const originalConsoleError = console.error;
   console.error = (...args) => {
-    const msg = typeof args[0] === 'string' ? args[0] : (args[0]?.message || '');
-    if (msg.includes('[vite] failed to connect to websocket') ||
-        msg.includes('WebSocket closed without opened') ||
-        msg.includes('unhandledRejection')) {
+    const msgStr = args.map(a => (a ? (a.stack || a.message || String(a)) : '')).join(' ');
+    if (msgStr.includes('[vite] failed to connect to websocket') ||
+        msgStr.includes('WebSocket closed without opened') ||
+        msgStr.includes('unhandledRejection')) {
       return;
     }
     originalConsoleError.apply(console, args);
