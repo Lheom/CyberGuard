@@ -8,7 +8,7 @@ import {
 import { 
   Bell, LayoutDashboard, Briefcase, Activity, Users, Shield, FileText, ActivitySquare, Settings, LogOut, Globe, 
   User, Zap, AlertTriangle, Info, CheckCircle2, RotateCcw, X, Download, Inbox,
-  ChevronLeft, ChevronRight, Search, Filter
+  ChevronLeft, ChevronRight, Search, Filter, ChevronDown, ChevronUp
 } from 'lucide-react';
 import { signOut } from 'firebase/auth';
 import { auth, db } from '../firebase';
@@ -21,6 +21,7 @@ import CaseRoutingSystem from '../components/CaseRoutingSystem';
 import { toast } from 'sonner';
 import { formatDistanceToNow } from 'date-fns';
 import { faker } from '@faker-js/faker';
+import { createAuditLog } from '../services/audit';
 
 const getStatusColor = (status: string) => {
   switch (status) {
@@ -611,6 +612,7 @@ const OverviewTab = () => {
 };
 
 const CaseManagementTab = () => {
+  const { profile } = useAuth();
   const [cases, setCases] = useState<any[]>([]);
   const [filters, setFilters] = useState({
     status: 'all',
@@ -1146,6 +1148,19 @@ const CaseManagementTab = () => {
                                    updatedAt: new Date()
                                  });
                                  toast.success(`Assigned to ${getShortAgency(newAgency)}`);
+                                 await createAuditLog({
+                                   action: 'ADMIN_OVERRIDE',
+                                   targetEntity: sc.id,
+                                   targetEntityType: 'case',
+                                   previousState: { assignedAgency: sc.agency || 'Unassigned', status: sc.status },
+                                   newState: { assignedAgency: newAgency, status: sc.status === 'New' ? 'Routed' : sc.status },
+                                   performedBy: {
+                                     uid: auth.currentUser?.uid || 'admin',
+                                     email: auth.currentUser?.email || '',
+                                     role: 'admin',
+                                     displayName: profile?.displayName || 'Administrator'
+                                   }
+                                 });
                                } catch (err) {
                                  toast.error('Failed to assign agency');
                                }
@@ -1203,6 +1218,34 @@ const CaseManagementTab = () => {
                                 }
                                 
                                 toast.success(`Assigned to ${invData?.displayName || e.target.value}`);
+                                await createAuditLog({
+                                  action: 'ADMIN_OVERRIDE',
+                                  targetEntity: sc.id,
+                                  targetEntityType: 'case',
+                                  previousState: { assignedInvestigatorUid: sc.raw?.assignedInvestigatorUid || 'Unassigned', status: sc.status },
+                                  newState: { assignedInvestigatorUid: e.target.value, status: 'Under Investigation' },
+                                  performedBy: {
+                                    uid: auth.currentUser?.uid || 'admin',
+                                    email: auth.currentUser?.email || '',
+                                    role: 'admin',
+                                    displayName: profile?.displayName || 'Administrator'
+                                  }
+                                });
+                                if (sc.status !== 'Under Investigation') {
+                                  await createAuditLog({
+                                    action: 'STATUS_CHANGED',
+                                    targetEntity: sc.id,
+                                    targetEntityType: 'case',
+                                    previousState: { status: sc.status },
+                                    newState: { status: 'Under Investigation' },
+                                    performedBy: {
+                                      uid: auth.currentUser?.uid || 'admin',
+                                      email: auth.currentUser?.email || '',
+                                      role: 'admin',
+                                      displayName: profile?.displayName || 'Administrator'
+                                    }
+                                  });
+                                }
                               } catch (err) {
                                 console.error(err);
                                 toast.error('Failed to assign');
@@ -1291,6 +1334,21 @@ const CaseManagementTab = () => {
                          note: 'Escalated by Admin'
                        })
                      });
+
+                     await createAuditLog({
+                       action: 'STATUS_CHANGED',
+                       targetEntity: sc.id,
+                       targetEntityType: 'case',
+                       previousState: { status: sc.status, priority: sc.priority || 'Medium' },
+                       newState: { status: 'Escalated', priority: 'High' },
+                       performedBy: {
+                         uid: auth.currentUser?.uid || 'admin',
+                         email: auth.currentUser?.email || '',
+                         role: 'admin',
+                         displayName: profile?.displayName || 'Administrator'
+                       }
+                     });
+
                      toast.error(`Case ${sc.id} escalated!`);
                      setSelectedCase(null);
                    } catch(e) {
@@ -1313,6 +1371,21 @@ const CaseManagementTab = () => {
                          note: 'Closed by Admin'
                        })
                      });
+
+                     await createAuditLog({
+                       action: 'STATUS_CHANGED',
+                       targetEntity: sc.id,
+                       targetEntityType: 'case',
+                       previousState: { status: sc.status },
+                       newState: { status: 'Closed' },
+                       performedBy: {
+                         uid: auth.currentUser?.uid || 'admin',
+                         email: auth.currentUser?.email || '',
+                         role: 'admin',
+                         displayName: profile?.displayName || 'Administrator'
+                       }
+                     });
+
                      toast.success(`Case ${sc.id} closed`);
                      setSelectedCase(null);
                    } catch(e) {
@@ -1647,6 +1720,7 @@ const AIRoutingMonitorTab = () => {
 }
 
 const UserManagementTab = () => {
+  const { profile } = useAuth();
   const [activeUserView, setActiveUserView] = useState<'Citizens'|'Investigators'>('Citizens');
   const [showAddModal, setShowAddModal] = useState(false);
   const [citizens, setCitizens] = useState<any[]>([]);
@@ -1728,7 +1802,7 @@ const UserManagementTab = () => {
     }
   };
 
-  const handleSuspend = async (uid: string, name: string, currentStatus: string) => {
+  const handleSuspend = async (uid: string, name: string, currentStatus: string, userRole: string = 'citizen') => {
     const newStatus = currentStatus === 'Active' ? 'Suspended' : 'Active';
     const isActive = newStatus === 'Active';
     const updatePayload: any = {
@@ -1751,6 +1825,32 @@ const UserManagementTab = () => {
          actor: auth.currentUser?.uid,
          status: 'pending'
       });
+
+      // Write user moderation audit log
+      await createAuditLog({
+        action: newStatus === 'Active' ? 'USER_APPROVED' : 'USER_SUSPENDED',
+        targetEntity: uid,
+        targetEntityType: 'user',
+        previousState: { status: currentStatus },
+        newState: { status: newStatus },
+        performedBy: {
+          uid: auth.currentUser?.uid || 'admin',
+          email: auth.currentUser?.email || '',
+          role: 'admin',
+          displayName: profile?.displayName || 'Administrator'
+        }
+      });
+
+      // Notify investigator upon approval
+      if (userRole === 'investigator' && currentStatus === 'Pending' && newStatus === 'Active') {
+        const { createNotification } = await import('../lib/notifications');
+        await createNotification(uid, {
+          type: 'investigator_approved',
+          title: 'Investigator Account Approved',
+          body: `Congratulations ${name}, your investigator registration on CyberGuard was approved of by an Administrator. Access your dashboard now.`
+        });
+      }
+
       toast.success(`${name} ${newStatus.toLowerCase()} successfully`);
     } catch (e) {
       console.error(e);
@@ -1820,7 +1920,7 @@ const UserManagementTab = () => {
                   <td className="px-4 py-3"><span className={`px-2 py-1 text-[10px] rounded-full uppercase font-bold ${c.status === 'Active' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>{c.status}</span></td>
                   <td className="px-4 py-3 space-x-2">
                     <button onClick={() => handleViewUser(c)} className="text-blue-600 hover:text-blue-800 font-medium">View</button>
-                    <button onClick={() => handleSuspend(c.rawId, c.name, c.status)} className={`font-medium disabled:opacity-50 ${c.status === 'Suspended' ? 'text-emerald-600 hover:text-emerald-800' : 'text-red-600 hover:text-red-800'}`}>
+                    <button onClick={() => handleSuspend(c.rawId, c.name, c.status, 'citizen')} className={`font-medium disabled:opacity-50 ${c.status === 'Suspended' ? 'text-emerald-600 hover:text-emerald-800' : 'text-red-600 hover:text-red-800'}`}>
                       {c.status === 'Active' ? 'Suspend' : 'Activate'}
                     </button>
                   </td>
@@ -1856,7 +1956,7 @@ const UserManagementTab = () => {
                   <td className="px-4 py-3"><span className={`px-2 py-1 text-[10px] rounded-full uppercase font-bold ${c.status === 'Active' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>{c.status}</span></td>
                   <td className="px-4 py-3 space-x-2">
                     <button onClick={() => handleViewUser(c)} className="text-blue-600 hover:text-blue-800 font-medium font-black uppercase text-[10px] tracking-widest bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-100 hover:bg-slate-100 transition-colors">Profile</button>
-                    <button onClick={() => handleSuspend(c.rawId, c.name, c.status)} className={`font-black uppercase text-[10px] tracking-widest px-3 py-1.5 rounded-lg border transition-all ${c.status === 'Active' ? 'text-red-600 border-red-100 hover:bg-red-50' : 'text-emerald-600 border-emerald-100 hover:bg-emerald-50'}`}>
+                    <button onClick={() => handleSuspend(c.rawId, c.name, c.status, 'investigator')} className={`font-black uppercase text-[10px] tracking-widest px-3 py-1.5 rounded-lg border transition-all ${c.status === 'Active' ? 'text-red-600 border-red-100 hover:bg-red-50' : 'text-emerald-600 border-emerald-100 hover:bg-emerald-50'}`}>
                       {c.status === 'Active' ? 'Suspend' : 'Activate'}
                     </button>
                   </td>
@@ -2009,6 +2109,7 @@ const UserManagementTab = () => {
 const EvidenceVaultTab = () => {
   const [checking, setChecking] = useState(false);
   const [evidenceList, setEvidenceList] = useState<any[]>([]);
+  const [filterStatus, setFilterStatus] = useState('All');
 
   useEffect(() => {
     // Fetch cases that have evidenceFiles
@@ -2025,7 +2126,7 @@ const EvidenceVaultTab = () => {
                id: `EV-${doc.id.substring(0, 4)}-${idx}`,
                caseId: data.caseId || doc.id,
                caseRawId: doc.id,
-               status: ev.integrityStatus || 'Pending'
+               status: ev.hashStatus || ev.integrityStatus || 'Pending'
              });
           });
         }
@@ -2073,7 +2174,19 @@ const EvidenceVaultTab = () => {
   return (
     <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-4">
       <div className="flex flex-col sm:flex-row justify-between items-center gap-4">
-        <h3 className="text-lg font-bold text-slate-800">Evidence Vault</h3>
+        <div className="flex items-center gap-4">
+          <h3 className="text-lg font-bold text-slate-800">Evidence Vault</h3>
+          <select 
+            value={filterStatus}
+            onChange={(e) => setFilterStatus(e.target.value)}
+            className="px-3 py-1.5 text-xs font-bold uppercase bg-slate-50 border border-slate-200 text-slate-600 rounded-lg outline-none focus:border-blue-500 transition-colors"
+          >
+            <option value="All">All Signatures</option>
+            <option value="Pending">Pending Check</option>
+            <option value="Verified">Verified ✓</option>
+            <option value="Tampered">Tampered ⚠</option>
+          </select>
+        </div>
         <button onClick={triggerCheck} disabled={checking} className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors shadow-sm disabled:opacity-50 flex items-center gap-2">
           {checking ? <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : <Shield className="w-4 h-4" />}
           Run Integrity Check
@@ -2088,27 +2201,37 @@ const EvidenceVaultTab = () => {
 
       <div className="overflow-x-auto border border-slate-200 rounded-lg">
         <table className="w-full text-left text-sm whitespace-nowrap">
-          <thead className="bg-slate-50 text-slate-500 font-medium border-b border-slate-200">
+          <thead className="bg-slate-50 text-slate-500 font-medium border-b border-slate-205">
             <tr><th className="px-4 py-3">Evidence ID</th><th className="px-4 py-3">Case ID</th><th className="px-4 py-3">File Type</th><th className="px-4 py-3">Size</th><th className="px-4 py-3">Uploaded By</th><th className="px-4 py-3">Upload Time</th><th className="px-4 py-3">Hash (SHA-256)</th><th className="px-4 py-3">Integrity</th></tr>
           </thead>
           <tbody className="divide-y divide-slate-50 text-slate-700">
-            {evidenceList.map((e) => (
-              <tr key={e.id} className="hover:bg-slate-50">
-                <td className="px-4 py-3 text-blue-600 font-medium">{e.id}</td>
-                <td className="px-4 py-3 text-slate-600">{e.caseId}</td>
-                <td className="px-4 py-3 text-slate-800">{e.fileType || 'File'}</td>
-                <td className="px-4 py-3 text-slate-500">{e.fileSize ? (e.fileSize/1024/1024).toFixed(2) + ' MB' : 'Unknown'}</td>
-                <td className="px-4 py-3 text-slate-600">{e.uploadedBy?.substring(0, 8) || 'Unknown'}</td>
-                <td className="px-4 py-3 text-slate-500">{e.uploadedAt ? new Date(e.uploadedAt).toLocaleString() : 'Just now'}</td>
-                <td className="px-4 py-3 font-mono text-xs text-slate-400">hash_pending...</td>
-                <td className="px-4 py-3">
-                  <div className="flex items-center gap-1.5">
-                    <span className={`w-2 h-2 rounded-full ${e.status === 'Verified' ? 'bg-emerald-500' : e.status === 'Tampered' ? 'bg-red-500' : 'bg-amber-500'}`} />
-                    <span className={`text-xs font-bold uppercase ${e.status === 'Verified' ? 'text-emerald-700' : e.status === 'Tampered' ? 'text-red-700' : 'text-amber-700'}`}>{e.status}</span>
-                  </div>
-                </td>
-              </tr>
-            ))}
+            {evidenceList
+              .filter(e => {
+                if (filterStatus === 'All') return true;
+                return (e.status || '').toLowerCase() === filterStatus.toLowerCase();
+              })
+              .map((e) => {
+                const isTampered = (e.status || '').toLowerCase() === 'tampered';
+                return (
+                  <tr key={e.id} className={isTampered ? "bg-rose-50/75 hover:bg-rose-100/75 text-rose-900 border-l-[3px] border-l-rose-600 font-medium" : "hover:bg-slate-50 text-slate-700"}>
+                    <td className={`px-4 py-3 font-semibold ${isTampered ? 'text-rose-700' : 'text-blue-600'}`}>{e.id}</td>
+                    <td className={`px-4 py-3 ${isTampered ? 'text-rose-900' : 'text-slate-600'}`}>{e.caseId}</td>
+                    <td className="px-4 py-3 font-medium">{e.fileType || 'File'}</td>
+                    <td className="px-4 py-3">{e.fileSize ? (e.fileSize/1024/1024).toFixed(2) + ' MB' : 'Unknown'}</td>
+                    <td className="px-4 py-3 text-slate-500">{e.uploadedBy?.substring(0, 8) || 'Unknown'}</td>
+                    <td className="px-4 py-3 text-slate-500">{e.uploadedAt ? new Date(e.uploadedAt).toLocaleString() : 'Just now'}</td>
+                    <td className="px-4 py-3 font-mono text-xs max-w-[200px] truncate" title={e.sha256Hash || e.hash || 'No hash'}>
+                      {e.sha256Hash || e.hash || <span className="text-slate-300 italic">none</span>}
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-1.5">
+                        <span className={`w-2 h-2 rounded-full ${e.status === 'Verified' ? 'bg-emerald-500' : e.status === 'Tampered' ? 'bg-rose-500 animate-pulse' : 'bg-amber-500'}`} />
+                        <span className={`text-xs font-bold uppercase ${e.status === 'Verified' ? 'text-emerald-700' : e.status === 'Tampered' ? 'text-rose-700 font-extrabold' : 'text-amber-700'}`}>{e.status}</span>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
           </tbody>
         </table>
       </div>
@@ -2118,78 +2241,405 @@ const EvidenceVaultTab = () => {
 
 const AuditLogsTab = () => {
   const [logs, setLogs] = useState<any[]>([]);
+  const [filterAction, setFilterAction] = useState<string>('');
+  const [filterRole, setFilterRole] = useState<string>('');
+  const [startDate, setStartDate] = useState<string>('');
+  const [endDate, setEndDate] = useState<string>('');
+  const [searchTerm, setSearchTerm] = useState<string>('');
+  const [expandedLogId, setExpandedLogId] = useState<string | null>(null);
 
   useEffect(() => {
-    // Note: since this is an admin dashboard and we don't have heavy filtering implemented in the UI yet,
-    // we fetch the most recent audit logs. If the app expands, we'd add pagination or filters here.
-    const q = query(collection(db, 'auditLogs'), orderBy('timestamp', 'desc'), limit(100));
+    // Fetch a healthy set of recent audit logs for local filtering.
+    const q = query(collection(db, 'auditLogs'), orderBy('timestamp', 'desc'), limit(300));
     const unsub = onSnapshot(q, snap => {
       setLogs(snap.docs.map(doc => {
         const data = doc.data();
+        let timestampDate: Date;
+        if (data.timestamp && typeof data.timestamp.toDate === 'function') {
+          timestampDate = data.timestamp.toDate();
+        } else if (data.timestamp && data.timestamp.seconds) {
+          timestampDate = new Date(data.timestamp.seconds * 1000);
+        } else {
+          timestampDate = new Date();
+        }
         return {
           id: doc.id,
-          time: data.timestamp ? new Date(data.timestamp.seconds * 1000).toLocaleString() : new Date().toLocaleString(),
-          actor: data.actor || 'System',
-          action: data.action || 'Unknown',
-          target: data.caseId || data.target || '-',
-          ip: data.ip || 'internal',
-          session: data.session || 'system',
-          result: data.result || 'Success'
+          ...data,
+          timestampDate,
+          timeStr: timestampDate.toLocaleString()
         };
       }));
     });
     return () => unsub();
   }, []);
 
-  const exportCSV = () => {
-    const header = ["Time,Actor,Action,Target,IP,Session,Result"];
-    const rows = logs.map(l => `"${l.time}","${l.actor}","${l.action}","${l.target}","${l.ip}","${l.session}","${l.result}"`);
-    const csvContent = [...header, ...rows].join("\n");
+  // Filter logs locally based on multi-criteria inputs
+  const filteredLogs = logs.filter(log => {
+    if (filterAction && log.action !== filterAction) return false;
     
+    const roleVal = log.performedBy?.role || log.actorRole || '';
+    if (filterRole && roleVal.toLowerCase() !== filterRole.toLowerCase()) return false;
+
+    if (startDate) {
+      const start = new Date(startDate);
+      start.setHours(0, 0, 0, 0);
+      if (log.timestampDate < start) return false;
+    }
+
+    if (endDate) {
+      const end = new Date(endDate);
+      end.setHours(23, 59, 59, 999);
+      if (log.timestampDate > end) return false;
+    }
+
+    if (searchTerm) {
+      const term = searchTerm.toLowerCase();
+      const displayName = log.performedBy?.displayName?.toLowerCase() || log.actor?.toLowerCase() || '';
+      const email = log.performedBy?.email?.toLowerCase() || '';
+      const target = log.targetEntity?.toLowerCase() || log.caseId?.toLowerCase() || '';
+      const act = log.action?.toLowerCase() || '';
+      const targetType = log.targetEntityType?.toLowerCase() || '';
+      if (
+        !displayName.includes(term) && 
+        !email.includes(term) && 
+        !target.includes(term) && 
+        !act.includes(term) &&
+        !targetType.includes(term)
+      ) {
+        return false;
+      }
+    }
+
+    return true;
+  });
+
+  const exportCSV = () => {
+    if (filteredLogs.length === 0) {
+      toast.error('No matching logs to export.');
+      return;
+    }
+    const headers = ["ID", "Timestamp", "Action", "Actor Name", "Actor Email", "Actor Role", "Target Entity", "Target Type", "Previous State", "New State"];
+    const rows = filteredLogs.map(l => {
+      const idStr = l.id || '';
+      const timestampStr = l.timestampDate.toISOString();
+      const actionStr = l.action || 'Unknown';
+      const actorName = l.performedBy?.displayName || l.actor || 'System/Unspecified';
+      const actorEmail = l.performedBy?.email || '';
+      const actorRole = l.performedBy?.role || l.actorRole || 'system';
+      const targetEnt = l.targetEntity || l.caseId || l.target || '';
+      const targetType = l.targetEntityType || 'system';
+      const prevState = l.previousState ? JSON.stringify(l.previousState).replace(/"/g, '""') : '';
+      const newState = l.newState ? JSON.stringify(l.newState).replace(/"/g, '""') : '';
+
+      return `"${idStr}","${timestampStr}","${actionStr}","${actorName}","${actorEmail}","${actorRole}","${targetEnt}","${targetType}","${prevState}","${newState}"`;
+    });
+
+    const csvContent = [headers.join(","), ...rows].join("\n");
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     
     const link = document.createElement("a");
     link.href = url;
-    link.setAttribute("download", `difforecams_audit_${new Date().toISOString().split('T')[0]}.csv`);
+    link.setAttribute("download", `cyberguard_audit_${new Date().toISOString().split('T')[0]}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     
     URL.revokeObjectURL(url);
-    toast.success('Audit logs exported successfully.');
+    toast.success(`Exported ${filteredLogs.length} matching audit logs successfully.`);
   };
 
+  const getActionColor = (action: string) => {
+    switch (action) {
+      case 'CASE_CREATED':
+      case 'CASE_SUBMITTED':
+        return 'bg-blue-50 text-blue-700 border-blue-200';
+      case 'STATUS_CHANGED':
+        return 'bg-amber-50 text-amber-700 border-amber-200';
+      case 'USER_APPROVED':
+        return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+      case 'USER_SUSPENDED':
+        return 'bg-red-50 text-red-700 border-red-200';
+      case 'EVIDENCE_UPLOADED':
+        return 'bg-indigo-50 text-indigo-700 border-indigo-200';
+      case 'EVIDENCE_DOWNLOADED':
+        return 'bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200';
+      case 'HASH_VERIFIED':
+        return 'bg-teal-50 text-teal-700 border-teal-200';
+      case 'HASH_TAMPER_DETECTED':
+        return 'bg-rose-100 text-rose-800 border-rose-300 font-bold animate-pulse';
+      case 'REROUTE_REQUESTED':
+        return 'bg-sky-50 text-sky-700 border-sky-200';
+      case 'REROUTE_APPROVED':
+        return 'bg-violet-50 text-violet-700 border-violet-200';
+      case 'REROUTE_REJECTED':
+        return 'bg-orange-50 text-orange-700 border-orange-200';
+      case 'ADMIN_OVERRIDE':
+        return 'bg-purple-100 text-purple-800 border-purple-300';
+      case 'NOTE_ADDED':
+        return 'bg-slate-100 text-slate-700 border-slate-300';
+      default:
+        return 'bg-slate-50 text-slate-600 border-slate-200';
+    }
+  };
+
+  const toggleRow = (id: string) => {
+    if (expandedLogId === id) {
+      setExpandedLogId(null);
+    } else {
+      setExpandedLogId(id);
+    }
+  };
+
+  const actionsList = [
+    'CASE_CREATED', 'STATUS_CHANGED', 'USER_APPROVED', 'USER_SUSPENDED',
+    'EVIDENCE_UPLOADED', 'EVIDENCE_DOWNLOADED', 'HASH_VERIFIED',
+    'HASH_TAMPER_DETECTED', 'PDF_GENERATED', 'PDF_FAILED',
+    'REROUTE_REQUESTED', 'REROUTE_APPROVED', 'REROUTE_REJECTED',
+    'ADMIN_OVERRIDE', 'NOTE_ADDED'
+  ];
+
+  const totalTampered = logs.filter(l => l.action === 'HASH_TAMPER_DETECTED').length;
+
   return (
-    <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-4">
-      <div className="flex justify-between items-center">
-        <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2"><FileText className="w-5 h-5 text-blue-600"/> Immutable Audit Log</h3>
-        <button onClick={exportCSV} className="flex items-center gap-2 px-4 py-2 border border-slate-200 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-50">
-          <Download className="w-4 h-4" /> Export CSV
-        </button>
-      </div>
-      <div className="overflow-x-auto border border-slate-200 rounded-lg">
-        <table className="w-full text-left text-sm whitespace-nowrap">
-          <thead className="bg-slate-50 text-slate-500 font-medium border-b border-slate-200">
-            <tr><th className="px-4 py-3">Timestamp</th><th className="px-4 py-3">Actor</th><th className="px-4 py-3">Action</th><th className="px-4 py-3">Target</th><th className="px-4 py-3">IP Address</th><th className="px-4 py-3">Result</th></tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100 font-mono text-xs">
-            {logs.map((L, i) => (
-              <tr key={i} className="hover:bg-slate-50">
-                <td className="px-4 py-3 text-slate-500">{L.time}</td>
-                <td className="px-4 py-3 text-blue-600 font-medium">{L.actor}</td>
-                <td className="px-4 py-3 text-slate-800">{L.action}</td>
-                <td className="px-4 py-3 text-slate-600">{L.target}</td>
-                <td className="px-4 py-3 text-slate-400">{L.ip}</td>
-                <td className="px-4 py-3"><span className={`px-2 py-0.5 rounded font-bold uppercase ${L.result.includes('Success') ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>{L.result}</span></td>
+    <div className="space-y-6">
+      {/* Alert Ribbon if tamper detected */}
+      {totalTampered > 0 && (
+        <div className="bg-red-50 border border-red-200 p-4 rounded-xl flex items-center justify-between shadow-xs">
+          <div className="flex items-center gap-3">
+            <span className="flex h-3 w-3 relative">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-3 w-3 bg-red-600"></span>
+            </span>
+            <div>
+              <span className="text-sm font-black text-red-950 uppercase tracking-tight">Evidence Tampering Alert!</span>
+              <p className="text-xs text-red-700 mt-0.5">The system has flagged {totalTampered} tamper detections. Immediate forensic verification is advised.</p>
+            </div>
+          </div>
+          <AlertTriangle className="w-5 h-5 text-red-600" />
+        </div>
+      )}
+
+      <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-6">
+        {/* Title Block */}
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+          <div>
+            <h3 className="text-lg font-black text-slate-800 uppercase tracking-tighter flex items-center gap-2">
+              <FileText className="w-5 h-5 text-teal-600"/> Bangladesh CyberGuard Audit Vault
+            </h3>
+            <p className="text-xs text-slate-500 mt-1">Legally binding, write-once trace logs for chain-of-custody compliance.</p>
+          </div>
+          <button onClick={exportCSV} className="flex items-center gap-2 px-4 py-2 bg-slate-900 text-white rounded-lg text-xs font-black uppercase tracking-wider hover:bg-slate-800 transition-colors shadow-xs">
+            <Download className="w-4 h-4" /> Export CSV Report
+          </button>
+        </div>
+
+        {/* Dynamic Controls Grid */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-100">
+          <div className="relative">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+            <input 
+              type="text" 
+              placeholder="Search Actor / Target..." 
+              value={searchTerm}
+              onChange={e => setSearchTerm(e.target.value)}
+              className="w-full pl-9 pr-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-teal-500 bg-white"
+            />
+          </div>
+
+          <div>
+            <select 
+              value={filterAction} 
+              onChange={e => setFilterAction(e.target.value)}
+              className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-teal-500 bg-white font-medium text-slate-700"
+            >
+              <option value="">All Actions</option>
+              {actionsList.map(a => <option key={a} value={a}>{a}</option>)}
+            </select>
+          </div>
+
+          <div>
+            <select 
+              value={filterRole} 
+              onChange={e => setFilterRole(e.target.value)}
+              className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-teal-500 bg-white font-medium text-slate-700"
+            >
+              <option value="">All Roles</option>
+              <option value="admin">System Admin</option>
+              <option value="investigator">Investigator</option>
+              <option value="citizen">Citizen</option>
+            </select>
+          </div>
+
+          <div>
+            <input 
+              type="date" 
+              value={startDate}
+              onChange={e => setStartDate(e.target.value)}
+              className="w-full px-3 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-teal-500 bg-white text-slate-600"
+              title="Start Date"
+            />
+          </div>
+
+          <div>
+            <input 
+              type="date" 
+              value={endDate}
+              onChange={e => setEndDate(e.target.value)}
+              className="w-full px-3 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-teal-500 bg-white text-slate-600"
+              title="End Date"
+            />
+          </div>
+        </div>
+
+        {/* Stats Row */}
+        <div className="flex flex-wrap gap-4 text-xs font-semibold text-slate-500 border-b border-slate-100 pb-3 justify-between items-center">
+          <div className="flex gap-4">
+            <span>TOTAL RETRIEVED: <strong className="text-slate-800">{logs.length}</strong></span>
+            <span>FILTERED MATCHES: <strong className="text-teal-600">{filteredLogs.length}</strong></span>
+          </div>
+          {(filterAction || filterRole || startDate || endDate || searchTerm) && (
+            <button 
+              onClick={() => {
+                setFilterAction('');
+                setFilterRole('');
+                setStartDate('');
+                setEndDate('');
+                setSearchTerm('');
+              }}
+              className="text-red-500 hover:underline text-[10px] font-black uppercase tracking-wider"
+            >
+              Clear Active Filters [X]
+            </button>
+          )}
+        </div>
+
+        {/* Table View */}
+        <div className="overflow-x-auto border border-slate-200 rounded-lg shadow-2xs">
+          <table className="w-full text-left text-sm whitespace-nowrap">
+            <thead className="bg-slate-50 text-slate-500 font-bold border-b border-slate-200 uppercase tracking-wider text-[10px]">
+              <tr>
+                <th className="px-4 py-3 w-8"></th>
+                <th className="px-4 py-3">Timestamp</th>
+                <th className="px-4 py-3">Action Type</th>
+                <th className="px-4 py-3">Digital Identity</th>
+                <th className="px-4 py-3">Logged Role</th>
+                <th className="px-4 py-3">Target Entity</th>
+                <th className="px-4 py-3 text-right">Details</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-xs">
+              {filteredLogs.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-6 py-12 text-center text-slate-400 font-medium">
+                    No matching compliance logs recorded in this vault view.
+                  </td>
+                </tr>
+              ) : (
+                filteredLogs.map((log) => {
+                  const isExpanded = expandedLogId === log.id;
+                  const performerName = log.performedBy?.displayName || log.actor || 'System Engine';
+                  const performerEmail = log.performedBy?.email || 'automated@cyberguard.gov.bd';
+                  const performerRole = log.performedBy?.role || log.actorRole || 'System';
+                  const targetEnt = log.targetEntity || log.caseId || log.target || 'N/A';
+                  const targetType = log.targetEntityType || 'system';
+
+                  return (
+                    <React.Fragment key={log.id}>
+                      <tr className="hover:bg-slate-50 transition-colors cursor-pointer" onClick={() => toggleRow(log.id)}>
+                        <td className="px-4 py-3 text-center">
+                          {isExpanded ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
+                        </td>
+                        <td className="px-4 py-3 font-medium text-slate-500 font-mono text-[11px]">
+                          {log.timeStr}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className={`px-2.5 py-1 rounded-full text-[10px] font-black border uppercase tracking-wider ${getActionColor(log.action)}`}>
+                            {log.action}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div>
+                            <span className="font-bold text-slate-800">{performerName}</span>
+                            <span className="block text-[10px] text-slate-400 font-mono">{performerEmail}</span>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className={`px-2 py-0.5 rounded text-[10px] uppercase font-bold ${
+                            performerRole.toLowerCase() === 'admin' ? 'bg-purple-100 text-purple-700' :
+                            performerRole.toLowerCase() === 'investigator' ? 'bg-blue-100 text-blue-700' :
+                            'bg-slate-100 text-slate-700'
+                          }`}>
+                            {performerRole}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 font-mono text-[10px] text-slate-600">
+                          <div className="flex items-center gap-1.5">
+                            <span className="px-1.5 py-0.2 bg-slate-100 text-slate-500 rounded text-[9px] uppercase font-medium">{targetType}</span>
+                            <span>{targetEnt}</span>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-right text-teal-600 font-bold text-[11px] uppercase tracking-wider hover:underline">
+                          {isExpanded ? 'Hide Payload' : 'View Payload'}
+                        </td>
+                      </tr>
+
+                      {/* Expandable row detail */}
+                      {isExpanded && (
+                        <tr className="bg-slate-50/65">
+                          <td colSpan={7} className="px-6 py-4 border-t border-b border-indigo-50">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                              <div className="space-y-2">
+                                <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Audit Log Details ({log.id})</h4>
+                                <div className="text-xs space-y-1.5 text-slate-700 bg-white p-3 rounded-lg border border-slate-100">
+                                  <p><strong>Action Executed:</strong> {log.action}</p>
+                                  <p><strong>Security Level:</strong> <span className={log.action === 'HASH_TAMPER_DETECTED' ? 'text-red-600 font-bold' : 'text-slate-600'}>{log.action === 'HASH_TAMPER_DETECTED' ? 'CRITICAL ALERT - HIGH SECURITY RISK' : 'Standard Compliance Token'}</span></p>
+                                  <p><strong>Raw Target:</strong> {targetEnt} ({targetType})</p>
+                                  <p><strong>Signer Identity UID:</strong> <code className="text-[10px] bg-slate-50 px-1 rounded font-mono">{log.performedBy?.uid || log.userId || log.actor || 'N/A'}</code></p>
+                                </div>
+                              </div>
+
+                              <div className="space-y-2">
+                                <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Compliance Payload Snapshot</h4>
+                                <div className="space-y-2">
+                                  {log.previousState && (
+                                    <div>
+                                      <span className="text-[9px] font-bold text-slate-500 uppercase block mb-1">Previous Context Data:</span>
+                                      <pre className="text-[10px] font-mono text-slate-600 bg-slate-100 p-2 rounded-lg border border-slate-200 overflow-x-auto max-h-[160px]">
+                                        {JSON.stringify(log.previousState, null, 2)}
+                                      </pre>
+                                    </div>
+                                  )}
+                                  {log.newState && (
+                                    <div>
+                                      <span className="text-[9px] font-bold text-slate-500 uppercase block mb-1">Result State Payload:</span>
+                                      <pre className="text-[10px] font-mono text-slate-600 bg-slate-100 p-2 rounded-lg border border-slate-200 overflow-x-auto max-h-[160px]">
+                                        {JSON.stringify(log.newState, null, 2)}
+                                      </pre>
+                                    </div>
+                                  )}
+                                  {!log.previousState && !log.newState && (
+                                    <div className="text-xs text-slate-400 italic bg-white p-4 rounded-lg text-center border border-dashed border-slate-200">
+                                      No supplemental payload attributes logged for this action pattern.
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );
-}
+};
 
 const SystemHealthTab = () => {
   const services = [

@@ -11,13 +11,14 @@ import {
   Legend as RechartsLegend, Cell, AreaChart, Area
 } from 'recharts';
 import { toast } from 'sonner';
-import { db } from '../firebase';
+import { db, auth } from '../firebase';
 import { 
   collection, query, where, onSnapshot, doc, 
   updateDoc, deleteDoc, addDoc, serverTimestamp, 
   getDoc, writeBatch, orderBy, limit, arrayUnion 
 } from 'firebase/firestore';
 import { formatDistanceToNow } from 'date-fns';
+import { createAuditLog } from '../services/audit';
 
 /**
  * CaseRoutingSystem Module
@@ -826,6 +827,21 @@ const InvestigatorView = ({ caseId = "CF-2026-0891" }) => {
                 reason: reason,
                 status: 'Pending',
                 createdAt: serverTimestamp(),
+              });
+
+              // Log Reroute Request Audit Record
+              await createAuditLog({
+                action: 'REROUTE_REQUESTED',
+                targetEntity: caseId || '',
+                targetEntityType: 'case',
+                previousState: { assignedAgency: caseData?.assignedAgency || 'Unknown' },
+                newState: { targetAgency: target, reason: reason },
+                performedBy: {
+                  uid: auth.currentUser?.uid || 'unknown',
+                  email: auth.currentUser?.email || '',
+                  role: 'investigator',
+                  displayName: 'Investigator'
+                }
               });
               
               const { createNotification } = await import('../lib/notifications');

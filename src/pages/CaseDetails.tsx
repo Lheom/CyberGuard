@@ -39,6 +39,7 @@ import {
   Send 
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { computeSHA256 } from '../lib/crypto';
 import { LiquidGlassCard } from '@/components/ui/liquid-glass';
 
 interface PrivateNote {
@@ -248,11 +249,18 @@ const CaseDetails: React.FC = () => {
 
     setIsUploading(true);
     try {
+      // 1. Compute physical SHA-256 hash client-side before storage upload
+      let calculatedHash = '';
+      try {
+        calculatedHash = await computeSHA256(file);
+      } catch (hashErr) {
+        console.error('Failed to compute hash client-side', hashErr);
+        calculatedHash = `FALLBACK:${Date.now()}`;
+      }
+
       const storageRef = ref(storage, `evidence/${caseData.caseId}/${Date.now()}_${file.name}`);
       const snapshot = await uploadBytes(storageRef, file);
       const url = await getDownloadURL(snapshot.ref);
-
-      const hash = `SHA256:${Math.random().toString(36).substring(2, 15).toUpperCase()}`;
 
       const newEvidence = {
         fileName: file.name,
@@ -260,15 +268,36 @@ const CaseDetails: React.FC = () => {
         fileType: file.type,
         downloadURL: url,
         storagePath: storageRef.fullPath,
-        hash,
+        hash: calculatedHash,
+        sha256Hash: calculatedHash,
         integrityStatus: 'Pending',
+        hashStatus: 'pending',
         uploadedAt: new Date().toISOString(),
         uploaderUid: profile.uid
       };
 
+      // Update case document array
       await updateDoc(doc(db, 'cases', caseData.id), {
         evidenceFiles: arrayUnion(newEvidence)
       });
+
+      // Write to Cases/{id}/evidence subcollection
+      try {
+        await addDoc(collection(db, `cases/${caseData.id}/evidence`), {
+          fileName: file.name,
+          fileType: file.type,
+          fileSize: file.size,
+          storageUrl: url,
+          uploadedBy: profile.uid,
+          uploadedAt: serverTimestamp(),
+          sha256Hash: calculatedHash,
+          hashStatus: 'pending',
+          hashVerifiedAt: null,
+          aiSummary: ''
+        });
+      } catch (evSubErr) {
+        console.error("Failed to write to evidence subcollection:", evSubErr);
+      }
 
       try {
         await addDoc(collection(db, 'auditLogs'), {
@@ -277,7 +306,7 @@ const CaseDetails: React.FC = () => {
           actor: profile.displayName || profile.uid,
           actorUid: profile.uid,
           action: 'EVIDENCE_UPLOADED',
-          details: `File: ${file.name} (Hash: ${hash})`,
+          details: `File: ${file.name} (Hash: ${calculatedHash})`,
           timestamp: serverTimestamp(),
         });
       } catch (error) {

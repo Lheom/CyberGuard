@@ -5,6 +5,7 @@ import { auth, googleProvider } from '../firebase';
 import { signInWithPopup, signOut } from 'firebase/auth';
 import { Button } from '@/components/ui/button';
 import { Shield, LogOut, User as UserIcon } from 'lucide-react';
+import { NotificationBell } from './NotificationBell';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -44,6 +45,7 @@ const Navbar: React.FC = () => {
         <div className="flex items-center gap-4">
           {user ? (
             <div className="flex items-center gap-4">
+              <NotificationBell />
               <div className="hidden md:block text-right">
                 <p className="text-sm font-medium leading-none">{profile?.displayName}</p>
                 <p className="text-xs text-muted-foreground capitalize">{profile?.role}</p>

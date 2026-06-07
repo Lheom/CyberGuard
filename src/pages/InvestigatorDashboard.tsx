@@ -8,14 +8,16 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { auth, db } from '../firebase';
-import { collection, onSnapshot, query, where, orderBy, doc, updateDoc, arrayUnion, addDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, onSnapshot, query, where, orderBy, doc, updateDoc, arrayUnion, addDoc, serverTimestamp, getDoc, getDocs } from 'firebase/firestore';
 import { signOut } from 'firebase/auth';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, LineChart, Line, Cell, AreaChart, Area
 } from 'recharts';
 import { toast } from 'sonner';
+import { computeSHA256 } from '../lib/crypto';
 import CaseRoutingSystem from '../components/CaseRoutingSystem';
+import { createAuditLog } from '../services/audit';
 
 // --- TOAST NOTIFICATION ---
 const GlobalToast = ({ message, onClear }: { message: string; onClear: () => void }) => {
@@ -37,7 +39,6 @@ const InvestigatorDashboard = () => {
   const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
   const [cases, setCases] = useState<any[]>([]);
   const navigate = useNavigate();
-
   useEffect(() => {
     if (!auth.currentUser) return;
     const q = query(collection(db, 'cases'), where('assignedInvestigatorUid', '==', auth.currentUser.uid));
@@ -208,6 +209,7 @@ const InvestigatorDashboard = () => {
 // --- COMPONENTS ---
 
 const MyCasesView = ({ cases, onOpenCase, showToast }: any) => {
+  const { profile } = useAuth();
   const columns = [
     { id: 'Under Investigation', label: 'In Progress', color: 'bg-blue-600' },
     { id: 'action_required', label: 'Action Required', color: 'bg-orange-600' },
@@ -235,6 +237,7 @@ const MyCasesView = ({ cases, onOpenCase, showToast }: any) => {
     }
 
     try {
+      const prevStatus = caseObj.status || 'Unknown';
       await updateDoc(doc(db, 'cases', caseObj.rawId), {
          status: newStatus,
          statusHistory: arrayUnion({
@@ -245,6 +248,22 @@ const MyCasesView = ({ cases, onOpenCase, showToast }: any) => {
          }),
          updatedAt: serverTimestamp()
       });
+
+      // Audit Log status change
+      await createAuditLog({
+        action: 'STATUS_CHANGED',
+        targetEntity: caseObj.id || caseId,
+        targetEntityType: 'case',
+        previousState: { status: prevStatus },
+        newState: { status: newStatus },
+        performedBy: {
+          uid: auth.currentUser?.uid || 'system',
+          email: auth.currentUser?.email || '',
+          role: 'investigator',
+          displayName: profile?.displayName || 'Investigator'
+        }
+      });
+
       showToast(`Status updated to ${newStatus}`);
     } catch (err) {
       toast.error('Failed to update status');
@@ -347,6 +366,172 @@ const CaseWorkbenchView = ({ cases, setCases, selectedId, setSelectedId, showToa
   const activeCase = cases.find((c: any) => c.id === (selectedId || cases[0]?.id)) || cases[0];
 
   const [lightboxEv, setLightboxEv] = useState<any>(null);
+  const { profile } = useAuth();
+  const [isVerifyingHash, setIsVerifyingHash] = useState<string | null>(null);
+  const [tamperedFileError, setTamperedFileError] = useState<{ fileName: string; expectedHash: string; actualHash: string } | null>(null);
+
+  const verifyAndDownloadFile = async (ev: any, caseDocId: string, caseIdStr: string, indexInArray: number) => {
+    setIsVerifyingHash(ev.fileName);
+    try {
+      showToast(`Initiating cryptographic download integrity check on: ${ev.fileName}`);
+      const response = await fetch(ev.downloadURL);
+      if (!response.ok) {
+        throw new Error(`Failed to fetch file for verification: ${response.statusText}`);
+      }
+      const arrayBuffer = await response.arrayBuffer();
+
+      const cryptoHash = await crypto.subtle.digest('SHA-256', arrayBuffer);
+      const calculatedHash = Array.from(new Uint8Array(cryptoHash))
+        .map(b => b.toString(16).padStart(2, '0')).join('');
+
+      const storedHash = (ev.sha256Hash || ev.hash || '').replace(/^SHA256:/i, '').trim().toLowerCase();
+      const currentHash = calculatedHash.trim().toLowerCase();
+
+      if (storedHash && currentHash === storedHash) {
+        // MATCH
+        const caseDocRef = doc(db, 'cases', caseDocId);
+        const caseSnap = await getDoc(caseDocRef);
+        if (caseSnap.exists()) {
+          const cData = caseSnap.data();
+          const currentEFiles = cData.evidenceFiles || [];
+          const updatedEFiles = currentEFiles.map((item: any) => {
+            if (item.downloadURL === ev.downloadURL || item.sha256Hash === ev.sha256Hash) {
+              return {
+                ...item,
+                hashStatus: 'verified',
+                integrityStatus: 'Verified',
+                hashVerifiedAt: new Date().toISOString()
+              };
+            }
+            return item;
+          });
+          await updateDoc(caseDocRef, { evidenceFiles: updatedEFiles });
+        }
+
+        try {
+          const subColRef = collection(db, `cases/${caseDocId}/evidence`);
+          const subSnap = await getDocs(query(subColRef, where('sha256Hash', '==', ev.sha256Hash || ev.hash)));
+          if (!subSnap.empty) {
+            await updateDoc(subSnap.docs[0].ref, {
+              hashStatus: 'verified',
+              hashVerifiedAt: serverTimestamp()
+            });
+          }
+        } catch (subErr) {
+          console.error('Subcollection update failed: ', subErr);
+        }
+
+        try {
+          await addDoc(collection(db, 'auditLogs'), {
+            action: 'EVIDENCE_VERIFIED',
+            targetEntity: ev.fileName,
+            targetEntityType: 'evidence',
+            caseId: caseIdStr,
+            caseRawId: caseDocId,
+            performedBy: {
+              uid: auth.currentUser?.uid || 'system',
+              email: auth.currentUser?.email || '',
+              role: 'investigator',
+              displayName: profile?.displayName || 'Investigator'
+            },
+            timestamp: serverTimestamp(),
+            details: `Evidence ${ev.fileName} integrity verified successfully. SHA-256: ${calculatedHash}`
+          });
+        } catch (audErr) {
+          console.error("Failed to write verification auditLog", audErr);
+        }
+
+        toast.success(`✓ Integrity Verified! File matched stored hash.`);
+
+        const blob = new Blob([arrayBuffer], { type: ev.fileType || 'application/octet-stream' });
+        const downloadLink = document.createElement('a');
+        downloadLink.href = URL.createObjectURL(blob);
+        downloadLink.download = ev.fileName;
+        document.body.appendChild(downloadLink);
+        downloadLink.click();
+        document.body.removeChild(downloadLink);
+      } else {
+        // MISMATCH! TAMPERED!
+        const caseDocRef = doc(db, 'cases', caseDocId);
+        const caseSnap = await getDoc(caseDocRef);
+        if (caseSnap.exists()) {
+          const cData = caseSnap.data();
+          const currentEFiles = cData.evidenceFiles || [];
+          const updatedEFiles = currentEFiles.map((item: any) => {
+            if (item.downloadURL === ev.downloadURL || item.sha256Hash === ev.sha256Hash) {
+              return {
+                ...item,
+                hashStatus: 'tampered',
+                integrityStatus: 'Tampered'
+              };
+            }
+            return item;
+          });
+          await updateDoc(caseDocRef, { evidenceFiles: updatedEFiles });
+        }
+
+        try {
+          const subColRef = collection(db, `cases/${caseDocId}/evidence`);
+          const subSnap = await getDocs(query(subColRef, where('sha256Hash', '==', ev.sha256Hash || ev.hash)));
+          if (!subSnap.empty) {
+            await updateDoc(subSnap.docs[0].ref, {
+              hashStatus: 'tampered'
+            });
+          }
+        } catch (subErr) {
+          console.error('Subcollection Tamper update failed: ', subErr);
+        }
+
+        try {
+          await addDoc(collection(db, 'auditLogs'), {
+            action: 'HASH_TAMPER_DETECTED',
+            targetEntity: ev.fileName,
+            targetEntityType: 'evidence',
+            caseId: caseIdStr,
+            caseRawId: caseDocId,
+            performedBy: {
+              uid: auth.currentUser?.uid || 'system',
+              email: auth.currentUser?.email || '',
+              role: 'investigator',
+              displayName: profile?.displayName || 'Investigator'
+            },
+            timestamp: serverTimestamp(),
+            details: `CRITICAL TAMPER WARNING: Evidence ${ev.fileName} hash mismatch! Computed: ${calculatedHash}, Expected: ${storedHash}`
+          });
+        } catch (audErr) {
+          console.error("Failed to write critical tamper auditLog", audErr);
+        }
+
+        try {
+          const adminUsersSnap = await getDocs(query(collection(db, 'users'), where('role', '==', 'admin')));
+          if (!adminUsersSnap.empty) {
+            const { createNotification } = await import('../lib/notifications');
+            for (const adminDoc of adminUsersSnap.docs) {
+              await createNotification(adminDoc.id, {
+                type: 'tamper_alert',
+                title: 'Evidence Tampering Detected',
+                message: `CRITICAL ALERT: Tampering detected on case ${caseIdStr} for evidence ${ev.fileName}!`,
+                caseId: caseIdStr
+              });
+            }
+          }
+        } catch (notifErr) {
+          console.error("Failed to dispatch tamper alert notifications", notifErr);
+        }
+
+        setTamperedFileError({
+          fileName: ev.fileName,
+          expectedHash: storedHash,
+          actualHash: calculatedHash
+        });
+      }
+    } catch (err: any) {
+      console.error(err);
+      toast.error(`Verification error: ${err.message || 'Request failed. Possible CORS domain restriction.'}`);
+    } finally {
+      setIsVerifyingHash(null);
+    }
+  };
 
   if (!activeCase) {
     return (
@@ -378,6 +563,60 @@ const CaseWorkbenchView = ({ cases, setCases, selectedId, setSelectedId, showToa
                </div>
             </motion.div>
           </motion.div>
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {tamperedFileError && (
+          <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/85 backdrop-blur-sm p-4">
+            <motion.div 
+              initial={{ scale: 0.95, opacity: 0 }} 
+              animate={{ scale: 1, opacity: 1 }} 
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="bg-slate-900 border-2 border-rose-600 rounded-[2.5rem] p-8 max-w-xl w-full shadow-2xl relative font-sans text-white overflow-hidden"
+            >
+              <div className="absolute top-0 left-0 w-full h-1.5 bg-rose-600 animate-pulse" />
+              <div className="flex items-center gap-4 mb-6">
+                <div className="p-3 bg-rose-600/20 text-rose-500 rounded-2xl animate-bounce">
+                  <ShieldAlert className="w-8 h-8" />
+                </div>
+                <div>
+                  <h3 className="text-xl font-black uppercase text-rose-500 tracking-wider">CRITICAL TAMPER WARNING</h3>
+                  <p className="text-xs font-bold text-slate-400 text-left">DiForeCaMS National Legal Enforcement Platform</p>
+                </div>
+              </div>
+
+              <div className="space-y-4 text-slate-300 text-left">
+                <p className="text-sm leading-relaxed">
+                  The evidence file <strong className="text-white">"{tamperedFileError.fileName}"</strong> has failed cryptographic signature integrity check! Its hash does not match the original digital fingerprint recorded during creation.
+                </p>
+
+                <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-2 font-mono text-[10px]">
+                  <div>
+                    <span className="text-slate-500 font-bold block">EXPECTED ORIGIN HASH (STORED):</span>
+                    <span className="text-emerald-400 break-all block">{tamperedFileError.expectedHash}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 font-bold block">CURRENT CALCULATED HASH (FETCHED):</span>
+                    <span className="text-rose-400 break-all block">{tamperedFileError.actualHash}</span>
+                  </div>
+                </div>
+
+                <div className="p-4 bg-rose-500/10 border border-rose-500/20 rounded-2xl flex gap-3 text-xs text-rose-400">
+                  <AlertCircle className="w-5 h-5 flex-shrink-0 mt-0.5 animate-pulse" />
+                  <p>
+                    All further access is <strong>BLOCKED</strong> to preserve chain of custody. A critical alert has been logged under audit code <strong>HASH_TAMPER_DETECTED</strong> and sent to National Administrations.
+                  </p>
+                </div>
+              </div>
+
+              <button 
+                onClick={() => setTamperedFileError(null)}
+                className="mt-8 w-full h-12 bg-rose-600 text-white font-black uppercase tracking-widest text-[11px] rounded-xl hover:bg-rose-700 transition-all flex items-center justify-center gap-2 font-sans"
+              >
+                Acknowledge and Block File
+              </button>
+            </motion.div>
+          </div>
         )}
       </AnimatePresence>
 
@@ -441,6 +680,7 @@ const CaseWorkbenchView = ({ cases, setCases, selectedId, setSelectedId, showToa
                       }
                       try {
                         const newStatus = e.target.value;
+                        const prevStatus = activeCase.status || 'Under Investigation';
                         await updateDoc(doc(db, 'cases', activeCase.rawId), {
                            status: newStatus,
                            statusHistory: arrayUnion({
@@ -449,6 +689,21 @@ const CaseWorkbenchView = ({ cases, setCases, selectedId, setSelectedId, showToa
                               actor: 'Investigator',
                               note: 'Status updated by investigator'
                            })
+                        });
+
+                        // Audit Log status change
+                        await createAuditLog({
+                          action: 'STATUS_CHANGED',
+                          targetEntity: activeCase.id,
+                          targetEntityType: 'case',
+                          previousState: { status: prevStatus },
+                          newState: { status: newStatus },
+                          performedBy: {
+                            uid: auth.currentUser?.uid || 'system',
+                            email: auth.currentUser?.email || '',
+                            role: 'investigator',
+                            displayName: profile?.displayName || 'Investigator'
+                          }
                         });
                         
                         const { createNotification } = await import('../lib/notifications');
@@ -574,16 +829,29 @@ const CaseWorkbenchView = ({ cases, setCases, selectedId, setSelectedId, showToa
                              <div className="bg-slate-50/50 p-5 rounded-2xl space-y-3 text-[10px] font-mono select-all">
                                 <div className="flex items-center justify-between font-sans">
                                    <span className="font-black text-slate-400 uppercase tracking-widest italic">SHA-256 HASH</span>
-                                   <span className={`px-2 py-0.5 rounded-full font-black uppercase ${ev.integrityStatus === 'Verified' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>{ev.integrityStatus || 'Pending'}</span>
+                                   {(() => {
+                                     const status = (ev.hashStatus || ev.integrityStatus || '').toLowerCase();
+                                     if (status === 'verified') {
+                                       return <span className="px-2 py-0.5 rounded-full font-black bg-emerald-100 text-emerald-700">Verified ✓</span>;
+                                     } else if (status === 'tampered') {
+                                       return <span className="px-2 py-0.5 rounded-full font-black bg-rose-100 text-rose-700 animate-pulse">Tampered ⚠</span>;
+                                     } else {
+                                       return <span className="px-2 py-0.5 rounded-full font-black bg-slate-100 text-slate-600">Pending</span>;
+                                     }
+                                   })()}
                                 </div>
                                 <p className="text-slate-500 break-all bg-white border border-slate-100 p-2 rounded-lg">{ev.hash || 'hash_pending...'}</p>
                              </div>
                              <button 
                                onClick={async () => {
+                                 if ((ev.hashStatus || ev.integrityStatus || '').toLowerCase() === 'tampered') {
+                                   toast.error("CRITICAL ENFORCEMENT: Access is BLOCKED. This evidence file has been flagged as TAMPERED!");
+                                   return;
+                                 }
                                  if ((ev.fileType || '').startsWith('image')) {
-                                   setLightboxEv(ev);
+                                   await verifyAndDownloadFile(ev, activeCase.rawId, activeCase.id, i);
                                  } else {
-                                   window.open(ev.downloadURL, '_blank');
+                                   await verifyAndDownloadFile(ev, activeCase.rawId, activeCase.id, i);
                                  }
 
                                  showToast(`Access logged: ${ev.fileName}`);
@@ -692,6 +960,18 @@ const CaseWorkbenchView = ({ cases, setCases, selectedId, setSelectedId, showToa
                              }) 
                            });
                            textarea.value = '';
+                           await createAuditLog({
+                             action: 'NOTE_ADDED',
+                             targetEntity: activeCase.id,
+                             targetEntityType: 'case',
+                             newState: { noteCount: (activeCase.raw?.investigationLog?.length || 0) + 1 },
+                             performedBy: {
+                               uid: auth.currentUser?.uid || 'unknown',
+                               email: auth.currentUser?.email || '',
+                               role: 'investigator',
+                               displayName: profile?.displayName || 'Investigator'
+                             }
+                           });
                            toast.success('Investigation note added.');
                          } catch (e) {
                            toast.error('Failed to save notes');
@@ -972,6 +1252,7 @@ const PerformanceView = () => (
               </p>
               <div className="h-px w-20 bg-teal-500/30 mb-8" />
               <p className="text-xs font-black text-teal-400 uppercase tracking-widest leading-none">CID Supervision Hub</p>
+
            </div>
         </div>
      </div>

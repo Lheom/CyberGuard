@@ -18,6 +18,10 @@ import Navbar from './components/Navbar';
 import Layout from './components/Layout';
 import ErrorBoundary from './components/ErrorBoundary';
 
+import SuspendedPage from './pages/SuspendedPage';
+import InvestigatorPendingPage from './pages/InvestigatorPendingPage';
+import MfaSetupPage from './pages/MfaSetupPage';
+
 function AppRoutes() {
   const { user, profile, loading } = useAuth();
 
@@ -26,6 +30,36 @@ function AppRoutes() {
       <div className="flex items-center justify-center h-screen">
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
       </div>
+    );
+  }
+
+  // 1. Suspended state check for any role
+  if (user && profile?.status === 'Suspended') {
+    return (
+      <Routes>
+        <Route path="/suspended" element={<SuspendedPage />} />
+        <Route path="*" element={<Navigate to="/suspended" replace />} />
+      </Routes>
+    );
+  }
+
+  // 2. Pending Investigator state check
+  if (user && profile?.role === 'investigator' && profile?.status === 'Pending') {
+    return (
+      <Routes>
+        <Route path="/investigator/pending" element={<InvestigatorPendingPage />} />
+        <Route path="*" element={<Navigate to="/investigator/pending" replace />} />
+      </Routes>
+    );
+  }
+
+  // 3. MFA Setup gate check (Mandatory for investigators and admins)
+  if (user && profile && (profile.role === 'investigator' || profile.role === 'admin') && !profile.mfaEnabled) {
+    return (
+      <Routes>
+        <Route path="/mfa-setup" element={<MfaSetupPage />} />
+        <Route path="*" element={<Navigate to="/mfa-setup" replace />} />
+      </Routes>
     );
   }
 

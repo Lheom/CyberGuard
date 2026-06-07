@@ -8,19 +8,14 @@ service cloud.firestore {
     }
     
     // helper functions
-    function isValidId(id) { 
-      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); 
-    }
     function incoming() { return request.resource.data; }
     function existing() { return resource.data; }
     function isSignedIn() { return request.auth != null; }
-    
-    function getUserData(uid) { 
-      return get(/databases/$(database)/documents/users/$(uid)).data; 
-    }
+    function role() { return 'role' in request.auth.token ? request.auth.token.role : ''; }
     
     function isAdmin() {
       return isSignedIn() && (
+        role() == 'admin' ||
         ('email' in request.auth.token && request.auth.token.email.lower() in ["leomeehal@gmail.com", "mchowdhurywork@gmail.com", "msakib203042@bscse.uiu.ac.bd"]) ||
         (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin')
       );
@@ -28,7 +23,15 @@ service cloud.firestore {
     
     function isInvestigator() {
       return isSignedIn() && (
+        role() == 'investigator' ||
         (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'investigator')
+      );
+    }
+
+    function isCitizen() {
+      return isSignedIn() && (
+        role() == 'citizen' ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'citizen')
       );
     }
 
@@ -47,14 +50,9 @@ service cloud.firestore {
       allow read: if isSignedIn() && (isOwner(userId) || isAdmin() || (isInvestigator() && resource.data.agency == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.agency));
       allow create: if isSignedIn() && isOwner(userId) && isValidUser(incoming());
       allow update: if isSignedIn() && (
-        (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'lastActive', 'phone'])) ||
+        isOwner(userId) || 
         isAdmin()
       );
-
-      match /notifications/{notifId} {
-        allow read: if isOwner(userId);
-        allow write: if isStaff() || isOwner(userId); 
-      }
     }
 
     // --- CASES ---
@@ -64,7 +62,7 @@ service cloud.firestore {
                data.citizenUid is string &&
                data.crimeType is string &&
                data.status is string &&
-               data.severity in ['Low', 'Medium', 'High'] &&
+               data.severity in ['Low', 'Medium', 'High', 'Critical'] &&
                data.nidLast4 is string && data.nidLast4.size() == 4;
       }
 
@@ -80,7 +78,7 @@ service cloud.firestore {
       
       allow update: if isSignedIn() && (
         isAdmin() || 
-        // Investigator actions: update status, assignment, investigation notes
+        // Investigator actions: update status, assignment, investigation notes, notes, routingDecision
         (resource.data.assignedInvestigatorUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'statusHistory', 'assignedInvestigatorUid', 'assignedInvestigatorName', 'updatedAt', 'investigationLog', 'routingDecision'])) ||
         // Citizen response actions
         (resource.data.citizenUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['updatedAt', 'evidenceFiles', 'additionalInfoResponse']))
@@ -88,12 +86,27 @@ service cloud.firestore {
 
       allow delete: if isAdmin();
       
-      match /evidence/{docId} {
-        allow read, write: if isSignedIn();
+      match /evidence/{evidenceId} {
+        allow create: if isSignedIn();
+        allow read: if isSignedIn() && (
+          isAdmin() || isInvestigator() ||
+          resource.data.uploadedBy == request.auth.uid ||
+          get(/databases/$(database)/documents/cases/$(caseId)).data.citizenUid == request.auth.uid
+        );
+        allow update: if isSignedIn() && (isInvestigator() || isAdmin());
+        allow delete: if false;
       }
       
-      match /privateNotes/{docId} {
-        allow read, write: if isStaff();
+      match /privateNotes/{noteId} {
+        allow create: if isStaff();
+        allow read: if isStaff();
+        allow update, delete: if false;
+      }
+
+      match /investigationNotes/{noteId} {
+        allow create: if isStaff();
+        allow read: if isStaff();
+        allow update, delete: if false;
       }
     }
     
@@ -104,8 +117,9 @@ service cloud.firestore {
     }
     
     match /auditLogs/{logId} {
-      allow read: if isStaff();
+      allow read: if isAdmin();
       allow create: if isSignedIn();
+      allow update, delete: if false;
     }
     
     match /metadata/{document=**} {
@@ -133,6 +147,13 @@ service cloud.firestore {
     
     match /test/connection {
       allow read: if true;
+    }
+
+    match /notifications/{notifId} {
+      allow read: if isSignedIn() && resource.data.recipientId == request.auth.uid;
+      allow update: if isSignedIn() && resource.data.recipientId == request.auth.uid && request.resource.data.diff(existing()).affectedKeys().hasOnly(['read']);
+      allow create: if isSignedIn(); 
+      allow delete: if false;
     }
   }
 }

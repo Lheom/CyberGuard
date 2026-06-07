@@ -35,6 +35,8 @@ import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import CaseRoutingSystem from '../components/CaseRoutingSystem';
 
 import { toast } from 'sonner';
+import { computeSHA256 } from '../lib/crypto';
+import { createAuditLog } from '../services/audit';
 
 // --- TRANSLATIONS ---
 const translations = {
@@ -454,16 +456,19 @@ const HomePage: React.FC<{ t: any; setActivePage: (page: string) => void }> = ({
 };
 
 const ReportPage: React.FC<{ t: any; setActivePage: (page: string) => void; setCases: any }> = ({ t, setActivePage, setCases }) => {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
+  const lang = profile?.language || 'en';
   const [step, setStep] = useState(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
   
   const [selectedType, setSelectedType] = useState('');
+  const [title, setTitle] = useState('');
+  const [crimeTypeOther, setCrimeTypeOther] = useState('');
   const [incidentDate, setIncidentDate] = useState('');
   const [description, setDescription] = useState('');
   const [files, setFiles] = useState<File[]>([]);
-  const [phone, setPhone] = useState('+880 1711223344');
+  const [phone, setPhone] = useState('');
   const [consent, setConsent] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<Record<string, number>>({});
   const [name, setName] = useState('');
@@ -472,6 +477,18 @@ const ReportPage: React.FC<{ t: any; setActivePage: (page: string) => void; setC
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState('');
   const [generatedCaseId, setGeneratedCaseId] = useState('');
+
+  // Accused Info States
+  const [accusedName, setAccusedName] = useState('');
+  const [accusedPhone, setAccusedPhone] = useState('');
+  const [accusedProfileUrl, setAccusedProfileUrl] = useState('');
+  const [accusedNid, setAccusedNid] = useState('');
+  
+  // Platform multi-select State
+  const [selectedPlatforms, setSelectedPlatforms] = useState<string[]>([]);
+  
+  // Severity State (manual self-assessment override)
+  const [severity, setSeverity] = useState<'Low' | 'Medium' | 'High' | 'Critical'>('Medium');
   
   // Gemini Classifier State
   const [isClassifying, setIsClassifying] = useState(false);
@@ -507,14 +524,19 @@ const ReportPage: React.FC<{ t: any; setActivePage: (page: string) => void; setC
   }, [description]);
 
   const crimeTypes = [
-    { label: 'Financial Fraud', icon: '💰' },
-    { label: 'Harassment & Threats', icon: '🫂' },
-    { label: 'Identity Theft', icon: '👤' },
-    { label: 'Hacking & Unauthorized Access', icon: '💻' },
-    { label: 'CSAM', icon: '🛡️' },
-    { label: 'SIM Swap', icon: '📲' },
-    { label: 'Mobile Banking Fraud', icon: '📱' },
-    { label: 'Other', icon: '⚙️' },
+    { label: 'Online Harassment & Cyberbullying', labelBn: 'অনলাইন হ্যারাসমেন্ট এবং সাইবার বুলিং', icon: '🫂' },
+    { label: 'Financial Fraud & Online Scams', labelBn: 'আর্থিক জালিয়াতি এবং অনলাইন স্ক্যাম', icon: '💰' },
+    { label: 'Mobile Banking Fraud', labelBn: 'মোবাইল ব্যাংকিং জালিয়াতি (বিকাশ/নগদ)', icon: '📱' },
+    { label: 'Identity Theft & Account Hacking', labelBn: 'পরিচয় চুরি এবং অ্যাকাউন্ট হ্যাকিং', icon: '👤' },
+    { label: 'Blackmail & Extortion', labelBn: 'ব্ল্যাকমেইল এবং চাঁদাবাজি', icon: '🪓' },
+    { label: 'Non-Consensual Image or Video Sharing', labelBn: 'অনুমতিহীন ছবি বা ভিডিও শেয়ারিং', icon: '🖼️' },
+    { label: 'Child Exploitation & CSAM', labelBn: 'শিশু শোষণ এবং সিএসএএম', icon: '🛡️' },
+    { label: 'Phishing & Social Engineering', labelBn: 'ফিশিং এবং সোশ্যাল ইঞ্জিনিয়ারিং', icon: '🎣' },
+    { label: 'Unauthorized System Access & Hacking', labelBn: 'অননুমোদিত সিস্টেম অ্যাক্সেস এবং হ্যাকিং', icon: '💻' },
+    { label: 'Defamation & Fake Content Spread', labelBn: 'মানহানি এবং ফেক কনটেন্ট ছড়ানো', icon: '📢' },
+    { label: 'Telecom Fraud', labelBn: 'টেলিকম জালিয়াতি (সিম সোয়াপ/IMEI)', icon: '📲' },
+    { label: 'Cyberstalking & Online Threats', labelBn: 'সাইবারস্টকিং এবং অনলাইন হুমকি', icon: '👀' },
+    { label: 'Other', labelBn: 'অন্যান্য', icon: '⚙️' },
   ];
 
   const canProceed = () => true;
@@ -532,16 +554,55 @@ const ReportPage: React.FC<{ t: any; setActivePage: (page: string) => void; setC
   const handleNext = () => {
     let errs: Record<string, string> = {};
     if (step === 1) {
-      if (!selectedType) errs.crimeType = 'Please select a crime type.';
-      if (!incidentDate) errs.incidentDate = 'Incident date is required.';
-      else if (new Date(incidentDate) > new Date()) errs.incidentDate = 'Date must be in the past.';
-      if (description.length < 50) errs.description = 'Description must be at least 50 characters.';
+      if (!title.trim()) {
+        errs.title = 'A brief title is required.';
+      } else if (title.length > 100) {
+        errs.title = 'Title must be 100 characters or less.';
+      }
+
+      if (!selectedType) {
+        errs.crimeType = 'Please select a crime category.';
+      } else if (selectedType === 'Other') {
+        if (!crimeTypeOther.trim()) {
+          errs.crimeTypeOther = 'Please specify the other crime type.';
+        } else if (crimeTypeOther.length < 50) {
+          errs.crimeTypeOther = 'Specified details must be at least 50 characters.';
+        }
+      }
+
+      if (!incidentDate) {
+        errs.incidentDate = 'Date and time of incident are required.';
+      } else if (new Date(incidentDate) > new Date()) {
+        errs.incidentDate = 'Date must be in the past.';
+      }
+
+      if (description.length < 100) {
+        errs.description = 'Description must be at least 100 characters to provide sufficient forensic context.';
+      } else if (description.length > 5000) {
+        errs.description = 'Description must not exceed 5000 characters.';
+      }
     } else if (step === 3) {
-      if (!name.trim()) errs.name = 'Name is required.';
-      if (!nid.trim()) errs.nid = 'NID is required.';
-      if (!phone.trim()) errs.phone = 'Phone is required.';
-      if (!consent) errs.consent = 'You must confirm the information.';
-      if (!consent2) errs.consent2 = 'You must accept the privacy terms.';
+      if (!name.trim()) errs.name = 'Full legal name is required.';
+      
+      let p = phone.trim();
+      if (!p) {
+        errs.phone = 'Bangladesh phone number is required.';
+      } else {
+        if (p.startsWith('0')) {
+          p = '+880' + p.substring(1);
+        } else if (!p.startsWith('+880')) {
+          p = '+880' + p;
+        }
+        if (p.length !== 14 || !/^\+8801[3-9]\d{8}$/.test(p)) {
+          errs.phone = 'Valid Bangladesh phone number (+8801XXXXXXXX) is required equal to 13 digits.';
+        }
+      }
+
+      if (!nid.trim()) {
+        errs.nid = 'NID/Passport is required for official authentication.';
+      }
+      if (!consent) errs.consent = 'You must certify the veracity of reports.';
+      if (!consent2) errs.consent2 = 'You must accept privacy terms.';
     }
     setValidationErrors(errs);
     if (Object.keys(errs).length === 0) setStep(s => s + 1);
@@ -549,6 +610,14 @@ const ReportPage: React.FC<{ t: any; setActivePage: (page: string) => void; setC
   const handleBack = () => setStep(s => s - 1);
   
   const uploadEvidence = async (file: File, caseId: string, uploaderUid: string) => {
+    let sha256Hash = '';
+    try {
+      sha256Hash = await computeSHA256(file);
+    } catch (hashErr) {
+      console.error('Failed to compute hash client-side', hashErr);
+      sha256Hash = `SHA256:FALLBACK_${Date.now()}`;
+    }
+
     const safeName = `${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
     const storagePath = `evidence/${caseId}/${safeName}`;
     const storageRef = ref(storage, storagePath);
@@ -572,6 +641,9 @@ const ReportPage: React.FC<{ t: any; setActivePage: (page: string) => void; setC
             uploadedBy: uploaderUid,
             uploadedAt: new Date().toISOString(),
             integrityStatus: 'Pending',
+            hash: sha256Hash,
+            sha256Hash,
+            hashStatus: 'pending',
             accessLog: []
           });
         }
@@ -661,17 +733,31 @@ const ReportPage: React.FC<{ t: any; setActivePage: (page: string) => void; setC
       // 4. Create the case document
       const caseData = {
         caseId: caseIdStr,
+        title: title || 'Cybercrime Incident Record',
         citizenUid: user.uid,
         citizenName: name || user.displayName || 'Citizen',
         citizenPhone: phone,
         nidLast4: nid.slice(-4),
         crimeType: selectedType || 'Other',
+        crimeTypeOther: selectedType === 'Other' ? crimeTypeOther : '',
+        platform: selectedPlatforms,
+        accusedInfo: {
+          name: accusedName || null,
+          phone: accusedPhone || null,
+          profileUrl: accusedProfileUrl || null,
+          nid: accusedNid || null
+        },
         description,
         aiClassification: aiSuggestion || null,
         incidentDate: Timestamp.fromDate(new Date(incidentDate)),
         isOngoing: false,
-        severity,
-        victimProfile: { gender: 'Unknown', isMinor: aiSuggestion?.isMinorVictimLikely || false, division: 'Unknown', district: 'Unknown' },
+        severity: severity || 'Medium',
+        victimProfile: { 
+          gender: 'Unknown', 
+          isMinor: aiSuggestion?.isMinorVictimLikely || false, 
+          division: profile?.division || 'Unknown', 
+          district: profile?.district || 'Unknown' 
+        },
         status: rStatus,
         statusHistory: [
           {
@@ -706,20 +792,74 @@ const ReportPage: React.FC<{ t: any; setActivePage: (page: string) => void; setC
         evidenceFiles: uploadedFiles,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
-        isDeleted: false
+        isDeleted: false,
+        reportGenerated: false,
+        reportUrl: '',
+        rerouteRequest: null
       };
 
       const caseRef = await addDoc(collection(db, 'cases'), caseData);
 
-      // Audit Log for submission
-      await addDoc(collection(db, 'auditLogs'), {
-        action: 'CASE_SUBMITTED',
-        targetId: caseIdStr,
-        caseRawId: caseRef.id,
-        actor: user.uid,
-        actorRole: 'citizen',
-        timestamp: serverTimestamp(),
-        details: `Citizen submitted a new crime report: ${selectedType}. AI Routing initial decision: ${rStatus} (${decisionType}).`
+      // Write each newly uploaded evidence to the subcollection as defined in schema Section 2
+      if (uploadedFiles && uploadedFiles.length > 0) {
+        for (const f of uploadedFiles) {
+          try {
+            const evRef = await addDoc(collection(db, `cases/${caseRef.id}/evidence`), {
+              fileName: f.fileName,
+              fileType: f.fileType,
+              fileSize: f.fileSize,
+              storageUrl: f.downloadURL,
+              uploadedBy: f.uploadedBy,
+              uploadedAt: serverTimestamp(),
+              sha256Hash: f.sha256Hash,
+              hashStatus: 'pending',
+              hashVerifiedAt: null,
+              aiSummary: ''
+            });
+
+            // Log Evidence Upload
+            await createAuditLog({
+              action: 'EVIDENCE_UPLOADED',
+              targetEntity: evRef.id,
+              targetEntityType: 'evidence',
+              performedBy: {
+                uid: user.uid,
+                email: user.email || '',
+                role: 'citizen',
+                displayName: name || user.displayName || 'Citizen'
+              },
+              newState: {
+                caseId: caseIdStr,
+                fileName: f.fileName,
+                fileSize: f.fileSize,
+                sha256Hash: f.sha256Hash
+              }
+            });
+          } catch (evSubErr) {
+            console.error("Failed to write to evidence subcollection:", evSubErr);
+          }
+        }
+      }
+
+      // Section 2 Compliant Immutable Case Created Audit Log
+      await createAuditLog({
+        action: 'CASE_CREATED',
+        targetEntity: caseIdStr,
+        targetEntityType: 'case',
+        performedBy: {
+          uid: user.uid,
+          email: user.email || '',
+          role: 'citizen',
+          displayName: name || user.displayName || 'Citizen'
+        },
+        newState: {
+          caseId: caseIdStr,
+          rawId: caseRef.id,
+          crimeType: selectedType,
+          assignedAgency: assigned,
+          severity: severity || 'Medium',
+          status: rStatus,
+        }
       });
 
       if (decisionType === 'FLAGGED' || decisionType === 'MANUAL_REVIEW') {
@@ -813,84 +953,233 @@ const ReportPage: React.FC<{ t: any; setActivePage: (page: string) => void; setC
         >
           {step === 1 && (
             <div className="space-y-6">
-              <div className="grid grid-cols-2 gap-3">
-                {crimeTypes.map((type, i) => (
-                  <button 
-                    key={i} 
-                    onClick={() => setSelectedType(type.label)}
-                    className={`flex flex-col items-center gap-2 p-4 border rounded-2xl transition-all text-center ${selectedType === type.label ? 'border-purple-600 bg-purple-50' : 'border-slate-100 hover:border-purple-200 hover:bg-purple-50/30'}`}
-                  >
-                    <span className="text-2xl">{type.icon}</span>
-                    <span className="text-[11px] font-bold text-slate-600 leading-tight">{type.label}</span>
-                  </button>
-                ))}
+              {/* Incident Title */}
+              <div>
+                <label className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-1.5 block">Brief Incident Title (max 100 characters)</label>
+                <input 
+                  type="text" 
+                  value={title} 
+                  onChange={e => setTitle(e.target.value)} 
+                  maxLength={100}
+                  placeholder={lang === 'en' ? "e.g. Identity extortion on WhatsApp" : "উদা: হোয়াটসএপে ব্ল্যাকমেইল ও চাদাবাজি"}
+                  className="w-full h-11 px-4 rounded-xl border border-slate-100 bg-slate-50 text-sm focus:ring-2 focus:ring-teal-200 outline-none font-bold text-slate-700" 
+                />
+                {validationErrors.title && <p className="text-red-500 text-xs mt-1">{validationErrors.title}</p>}
               </div>
-              {validationErrors.crimeType && <p className="text-red-500 text-sm">{validationErrors.crimeType}</p>}
-              <div className="space-y-4">
-                <div>
-                  <label className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-1.5 block">Incident Date</label>
-                  <input type="date" value={incidentDate} onChange={e => setIncidentDate(e.target.value)} className="w-full h-12 px-4 rounded-xl border border-slate-100 bg-slate-50 text-sm focus:ring-2 focus:ring-purple-200 outline-none" />
-                  {validationErrors.incidentDate && <p className="text-red-500 text-sm mt-1">{validationErrors.incidentDate}</p>}
-                </div>
-                <div>
-                  <label className="flex items-center justify-between text-[11px] font-black text-slate-400 uppercase tracking-widest mb-1.5">
-                    <span>Describe in your own words</span>
-                    {isClassifying && (
-                      <div className="w-3 h-3 border-2 border-teal-500/30 border-t-teal-500 rounded-full animate-spin" />
-                    )}
-                  </label>
-                  <textarea rows={4} value={description} onChange={e => setDescription(e.target.value)} className="w-full p-4 rounded-xl border border-slate-100 bg-slate-50 text-sm focus:ring-2 focus:ring-purple-200 outline-none resize-none" placeholder="Min 50 characters required..."></textarea>
-                  {validationErrors.description && <p className="text-red-500 text-sm mt-1">{validationErrors.description}</p>}
-                  <p className="text-[10px] text-slate-500 text-right mt-1">{description.length}/50 min characters</p>
-                </div>
-                
-                {aiSuggestion && !aiSuggestionDismissed && aiSuggestion.confidence && aiSuggestion.confidence > 0 ? (
-                  <div className="bg-teal-50 border border-teal-200 rounded-2xl p-4 shadow-sm animate-in fade-in slide-in-from-top-2">
-                    {aiSuggestion.urgencyFlag && (
-                      <div className="bg-amber-100 text-amber-900 text-xs font-bold p-3 rounded-xl mb-3 flex items-center gap-2">
-                        <AlertTriangle className="w-4 h-4 shrink-0" />
-                        This sounds urgent. If you are in immediate danger, please call 999.
-                      </div>
-                    )}
-                    {aiSuggestion.isMinorVictimLikely && (
-                      <div className="bg-teal-100 text-teal-800 text-xs font-bold p-2 rounded-lg inline-flex items-center gap-2 mb-3">
-                        <Shield className="w-3 h-3" />
-                        This case may involve a minor and will be prioritised.
-                      </div>
-                    )}
-                    <h4 className="text-sm font-bold text-teal-900 mb-2">AI Suggestion</h4>
-                    <p className="text-sm text-teal-800 mb-2">
-                      Based on your description, this may be: <span className="font-black bg-white px-2 py-0.5 rounded-full shadow-sm text-teal-600">{aiSuggestion.primaryType}</span> ({aiSuggestion.confidence}% match)
-                    </p>
-                    {aiSuggestion.alternativeTypes && aiSuggestion.alternativeTypes.length > 0 && (
-                      <p className="text-xs text-teal-700/70 mb-3">
-                        Could also be: {aiSuggestion.alternativeTypes.map(t => <span key={t} className="inline-block bg-white/50 px-1.5 rounded">{t}</span>).reduce((prev, curr) => <>{prev} {curr}</>)}
-                      </p>
-                    )}
-                    <p className="text-xs text-slate-500 italic mb-4">{aiSuggestion.reasoning}</p>
-                    <div className="flex gap-2">
+
+              {/* Crime Type Grid Map */}
+              <div>
+                <label className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-1.5 block">Select Incident Category (EN/BN labels)</label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-64 overflow-y-auto p-2 bg-slate-55 border border-slate-100 rounded-2xl">
+                  {crimeTypes.map((type, i) => {
+                    const isActive = selectedType === type.label;
+                    return (
                       <button 
-                        onClick={() => {
-                          setSelectedType(aiSuggestion.primaryType || '');
-                          if (aiSuggestion.severity) {
-                            setAiSeverity(aiSuggestion.severity);
-                          }
-                          setAiSuggestionDismissed(true);
-                        }}
-                        className="px-4 py-2 bg-teal-600 text-white text-xs font-bold rounded-lg shadow-sm hover:bg-teal-700 transition-colors"
+                        key={i} 
+                        type="button"
+                        onClick={() => setSelectedType(type.label)}
+                        className={`flex items-center gap-3 p-3 border rounded-xl transition-all text-left ${isActive ? 'border-teal-600 bg-teal-50/40 text-teal-700 font-extrabold shadow-sm' : 'border-slate-100 hover:border-teal-200 hover:bg-teal-50/10'}`}
                       >
-                        Use this suggestion
+                        <span className="text-xl">{type.icon}</span>
+                        <div className="flex flex-col">
+                          <span className="text-xs font-bold text-slate-800 leading-tight">{type.label}</span>
+                          <span className="text-[9px] text-slate-500 font-black tracking-tight">{type.labelBn}</span>
+                        </div>
                       </button>
-                      <button 
-                        onClick={() => setAiSuggestionDismissed(true)}
-                        className="px-4 py-2 text-teal-700 bg-teal-100/50 text-xs font-bold rounded-lg hover:bg-teal-100 transition-colors"
+                    );
+                  })}
+                </div>
+                {validationErrors.crimeType && <p className="text-red-500 text-xs mt-1">{validationErrors.crimeType}</p>}
+              </div>
+
+              {/* Crime Type Other specifies fields */}
+              {selectedType === 'Other' && (
+                <div>
+                  <label className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-1.5 block">Specify other crime details (min 50 characters)</label>
+                  <textarea 
+                    rows={2} 
+                    value={crimeTypeOther} 
+                    onChange={e => setCrimeTypeOther(e.target.value)}
+                    placeholder="Provide specific classification details for manual review..."
+                    className="w-full p-3 rounded-xl border border-slate-100 bg-slate-50 text-sm focus:ring-2 focus:ring-teal-200 outline-none resize-none font-medium"
+                  />
+                  {validationErrors.crimeTypeOther && <p className="text-red-500 text-xs mt-1">{validationErrors.crimeTypeOther}</p>}
+                  <p className="text-[9px] text-slate-400 text-right">{crimeTypeOther.length}/50 min characters</p>
+                </div>
+              )}
+
+              {/* Severity Assessment Selection */}
+              <div>
+                <label className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-1.5 block">Self-Assessment Severity Level</label>
+                <div className="grid grid-cols-4 gap-2">
+                  {(['Low', 'Medium', 'High', 'Critical'] as const).map((level) => {
+                    const active = severity === level;
+                    const borderColors = {
+                      Low: active ? 'border-emerald-600 bg-emerald-50 text-emerald-800' : 'border-slate-100 hover:bg-emerald-50/10 text-slate-500',
+                      Medium: active ? 'border-yellow-600 bg-yellow-50 text-yellow-800' : 'border-slate-100 hover:bg-yellow-50/10 text-slate-500',
+                      High: active ? 'border-orange-600 bg-orange-50 text-orange-850' : 'border-slate-100 hover:bg-orange-50/10 text-slate-500',
+                      Critical: active ? 'border-red-600 bg-red-50 text-red-800' : 'border-slate-100 hover:bg-red-50/10 text-slate-500'
+                    };
+                    return (
+                      <button
+                        key={level}
+                        type="button"
+                        onClick={() => setSeverity(level)}
+                        className={`py-2 px-3 border rounded-xl text-center text-xs font-black uppercase tracking-wider transition-all ${borderColors[level]}`}
                       >
-                        I'll choose manually
+                        {level}
                       </button>
-                    </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Date & Detailed Description */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-1.5 block">Date & Time of Incident</label>
+                  <input type="datetime-local" value={incidentDate} onChange={e => setIncidentDate(e.target.value)} className="w-full h-11 px-4 rounded-xl border border-slate-100 bg-slate-50 text-sm focus:ring-2 focus:ring-teal-200 outline-none text-slate-600 font-semibold" />
+                  {validationErrors.incidentDate && <p className="text-red-500 text-xs mt-1">{validationErrors.incidentDate}</p>}
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-1.5 block">Platforms Involved (Multi-select)</label>
+                  <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto p-1 border border-slate-100 bg-slate-50 rounded-xl">
+                    {["Facebook", "Instagram", "WhatsApp", "Telegram", "bKash", "Nagad", "Email", "Website", "Phone Call", "Other"].map(plat => {
+                      const selected = selectedPlatforms.includes(plat);
+                      return (
+                        <button
+                          key={plat}
+                          type="button"
+                          onClick={() => {
+                            setSelectedPlatforms(p => p.includes(plat) ? p.filter(x => x !== plat) : [...p, plat]);
+                          }}
+                          className={`px-2.5 py-1 text-2xs font-extrabold rounded-lg border transition-all ${selected ? 'bg-teal-600 border-teal-600 text-white shadow-sm' : 'bg-white border-slate-100 text-slate-500 hover:bg-slate-50'}`}
+                        >
+                          {plat}
+                        </button>
+                      );
+                    })}
                   </div>
-                ) : null}
+                </div>
               </div>
+
+              {/* Describe in your own words */}
+              <div>
+                <label className="flex items-center justify-between text-[11px] font-black text-slate-400 uppercase tracking-widest mb-1.5">
+                  <span>Forensic incident description</span>
+                  {isClassifying && (
+                    <div className="w-3.5 h-3.5 border-2 border-teal-500/30 border-t-teal-500 rounded-full animate-spin" />
+                  )}
+                </label>
+                <textarea 
+                  rows={4} 
+                  value={description} 
+                  onChange={e => setDescription(e.target.value)} 
+                  className="w-full p-4 rounded-xl border border-slate-100 bg-slate-50 text-sm focus:ring-2 focus:ring-teal-200 outline-none resize-none font-medium text-slate-700" 
+                  placeholder="Provide a comprehensive sequential testimony of exactly what transpired. Note timeline, accounts, websites, bKash transactional codes, or references (min 100 characters required)..."
+                />
+                {validationErrors.description && <p className="text-red-500 text-xs mt-1">{validationErrors.description}</p>}
+                <p className="text-[10px] text-slate-500 text-right mt-1 font-bold">{description.length}/100 min, limit 5000 chars</p>
+              </div>
+
+              {/* Accused Information Section */}
+              <div className="p-4 rounded-2xl bg-slate-50/80 border border-slate-100 space-y-3">
+                <h4 className="text-[10px] font-black text-teal-600 uppercase tracking-widest">Accused Perpetrator Profile (Optional Info)</h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="text-3xs font-black uppercase text-slate-400">Accused Name</label>
+                    <input 
+                      type="text" 
+                      placeholder="e.g. Extortionist Alias" 
+                      value={accusedName} 
+                      onChange={e => setAccusedName(e.target.value)} 
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200/60 bg-white text-xs text-slate-750 focus:ring-2 focus:ring-teal-50 outline-none" 
+                    />
+                  </div>
+                  <div>
+                    <label className="text-3xs font-black uppercase text-slate-400">Accused Phone Number</label>
+                    <input 
+                      type="text" 
+                      placeholder="+880 1XXXXXXXX" 
+                      value={accusedPhone} 
+                      onChange={e => setAccusedPhone(e.target.value)} 
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200/60 bg-white text-xs text-slate-750 focus:ring-2 focus:ring-teal-50 outline-none" 
+                    />
+                  </div>
+                  <div>
+                    <label className="text-3xs font-black uppercase text-slate-400">Accused Profile URL (Facebook, etc)</label>
+                    <input 
+                      type="url" 
+                      placeholder="https://facebook.com/user" 
+                      value={accusedProfileUrl} 
+                      onChange={e => setAccusedProfileUrl(e.target.value)} 
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200/60 bg-white text-xs text-slate-750 focus:ring-2 focus:ring-teal-50 outline-none" 
+                    />
+                  </div>
+                  <div>
+                    <label className="text-3xs font-black uppercase text-slate-400">Accused Nid (If known)</label>
+                    <input 
+                      type="text" 
+                      placeholder="National ID Reference" 
+                      value={accusedNid} 
+                      onChange={e => setAccusedNid(e.target.value)} 
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200/60 bg-white text-xs text-slate-750 focus:ring-2 focus:ring-teal-50 outline-none" 
+                    />
+                  </div>
+                </div>
+              </div>
+              
+              {/* AI Suggestion Section */}
+              {aiSuggestion && !aiSuggestionDismissed && aiSuggestion.confidence && aiSuggestion.confidence > 0 ? (
+                <div className="bg-teal-50 border border-teal-200 rounded-2xl p-4 shadow-sm animate-in fade-in slide-in-from-top-2">
+                  {aiSuggestion.urgencyFlag && (
+                    <div className="bg-amber-100 text-amber-900 text-xs font-bold p-3 rounded-xl mb-3 flex items-center gap-2">
+                      <AlertTriangle className="w-4 h-4 shrink-0 animate-bounce" />
+                      This sounds highly urgent. If you are in immediate danger of life/safety, call 999.
+                    </div>
+                  )}
+                  {aiSuggestion.isMinorVictimLikely && (
+                    <div className="bg-teal-100 text-teal-800 text-xs font-bold p-2 rounded-lg inline-flex items-center gap-2 mb-3">
+                      <Shield className="w-3 h-3 text-teal-600 animate-pulse" />
+                      This case may involve a minor and is flagged for priority routing.
+                    </div>
+                  )}
+                  <h4 className="text-xs font-black uppercase text-teal-900 mb-2">Automated Forensics Pre-Classification</h4>
+                  <p className="text-xs text-teal-850 mb-2">
+                    Based on your description pattern, the best fit matches: <span className="font-extrabold bg-white px-2 py-0.5 rounded-full shadow-sm text-teal-600 border border-teal-100">{aiSuggestion.primaryType}</span> ({aiSuggestion.confidence}% confidence)
+                  </p>
+                  {aiSuggestion.alternativeTypes && aiSuggestion.alternativeTypes.length > 0 && (
+                    <p className="text-3xs text-teal-700 font-bold mb-3">
+                      Secondary classifications: {aiSuggestion.alternativeTypes.join(', ')}
+                    </p>
+                  )}
+                  <p className="text-xs text-slate-500 italic mb-4 font-semibold">{aiSuggestion.reasoning}</p>
+                  <div className="flex gap-2">
+                    <button 
+                      type="button"
+                      onClick={() => {
+                        setSelectedType(aiSuggestion.primaryType || '');
+                        if (aiSuggestion.severity) {
+                          setSeverity(aiSuggestion.severity as any);
+                        }
+                        setAiSuggestionDismissed(true);
+                        toast.success('AI suggestion configuration loaded successfully!');
+                      }}
+                      className="px-4 py-2 bg-teal-600 text-white text-xs font-extrabold uppercase rounded-lg shadow-sm hover:bg-teal-700 transition-colors"
+                    >
+                      Use this suggestion
+                    </button>
+                    <button 
+                      type="button"
+                      onClick={() => setAiSuggestionDismissed(true)}
+                      className="px-4 py-2 text-teal-700 bg-teal-100/50 text-xs font-extrabold uppercase rounded-lg hover:bg-teal-100 transition-colors"
+                    >
+                      I'll choose manually
+                    </button>
+                  </div>
+                </div>
+              ) : null}
             </div>
           )}
 
@@ -1027,6 +1316,14 @@ const MyCasesPage: React.FC<{ t: any; cases: any[] }> = ({ t, cases }) => {
   const [uploadProgress, setUploadProgress] = useState<Record<string, number>>({});
 
   const uploadEvidence = async (file: File, caseId: string, uploaderUid: string) => {
+    let sha256Hash = '';
+    try {
+      sha256Hash = await computeSHA256(file);
+    } catch (hashErr) {
+      console.error('Failed to compute hash client-side', hashErr);
+      sha256Hash = `SHA256:FALLBACK_${Date.now()}`;
+    }
+
     const safeName = `${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
     const storagePath = `evidence/${caseId}/${safeName}`;
     const storageRef = ref(storage, storagePath);
@@ -1050,6 +1347,9 @@ const MyCasesPage: React.FC<{ t: any; cases: any[] }> = ({ t, cases }) => {
             uploadedBy: uploaderUid,
             uploadedAt: new Date().toISOString(),
             integrityStatus: 'Pending',
+            hash: sha256Hash,
+            sha256Hash,
+            hashStatus: 'pending',
             accessLog: []
           });
         }
@@ -1078,6 +1378,7 @@ const MyCasesPage: React.FC<{ t: any; cases: any[] }> = ({ t, cases }) => {
       if (!snap.empty) {
         const docRef = snap.docs[0].ref;
         const caseRaw = snap.docs[0].data();
+        const prevStatus = caseRaw.status || 'Evidence Requested';
 
         let updates: any = {
           updatedAt: serverTimestamp(),
@@ -1103,6 +1404,64 @@ const MyCasesPage: React.FC<{ t: any; cases: any[] }> = ({ t, cases }) => {
         }
 
         await updateDoc(docRef, updates);
+
+        // Audit Log for status transition
+        if (prevStatus !== 'Under Investigation') {
+          await createAuditLog({
+            action: 'STATUS_CHANGED',
+            targetEntity: selectedCase.id,
+            targetEntityType: 'case',
+            previousState: { status: prevStatus },
+            newState: { status: 'Under Investigation' },
+            performedBy: {
+              uid: user.uid,
+              email: user.email || '',
+              role: 'citizen',
+              displayName: user.displayName || 'Citizen'
+            }
+          });
+        }
+
+        // Also write any new additions to the subcollection as defined in Section 2 Schema
+        if (uploadedFiles && uploadedFiles.length > 0) {
+          for (const f of uploadedFiles) {
+            try {
+              const evRef = await addDoc(collection(db, `cases/${docRef.id}/evidence`), {
+                fileName: f.fileName,
+                fileType: f.fileType,
+                fileSize: f.fileSize,
+                storageUrl: f.downloadURL,
+                uploadedBy: f.uploadedBy,
+                uploadedAt: serverTimestamp(),
+                sha256Hash: f.sha256Hash,
+                hashStatus: 'pending',
+                hashVerifiedAt: null,
+                aiSummary: ''
+              });
+
+              // Log Evidence Upload
+              await createAuditLog({
+                action: 'EVIDENCE_UPLOADED',
+                targetEntity: evRef.id,
+                targetEntityType: 'evidence',
+                performedBy: {
+                  uid: user.uid,
+                  email: user.email || '',
+                  role: 'citizen',
+                  displayName: user.displayName || 'Citizen'
+                },
+                newState: {
+                  caseId: selectedCase.id,
+                  fileName: f.fileName,
+                  fileSize: f.fileSize,
+                  sha256Hash: f.sha256Hash
+                }
+              });
+            } catch (evSubErr) {
+              console.error("Failed to write to evidence subcollection on response:", evSubErr);
+            }
+          }
+        }
 
         const { createNotification } = await import('../lib/notifications');
         if (caseRaw.assignedInvestigatorUid) {

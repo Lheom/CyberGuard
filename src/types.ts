@@ -17,6 +17,16 @@ export interface UserProfile {
   specializations?: string[];
   createdAt: any;
   lastActive: any;
+  status?: string;        // "Active" | "Pending" | "Suspended"
+  statusReason?: string;
+  mfaEnabled?: boolean;
+  phone?: string;
+  division?: string;
+  district?: string;
+  nid?: string;
+  designation?: string;
+  department?: string;
+  language?: string;
 }
 
 export type CaseStatus = 'pending' | 'assigned' | 'investigating' | 'reviewing' | 'resolved' | 'closed';

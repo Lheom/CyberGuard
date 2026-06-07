@@ -1,16 +1,21 @@
-import { collection, addDoc, serverTimestamp, updateDoc, doc } from 'firebase/firestore';
-import { db } from '../firebase';
-
-export async function createNotification(uid: string, notifPayload: any) {
+export async function createNotification(recipientId: string, notifPayload: { type: string, title: string, body?: string, message?: string, caseId?: string }) {
   try {
-    const notifRef = await addDoc(collection(db, `users/${uid}/notifications`), {
-      ...notifPayload,
-      isRead: false,
-      createdAt: serverTimestamp()
+    const res = await fetch('/api/notify', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        recipientId,
+        type: notifPayload.type,
+        title: notifPayload.title,
+        body: notifPayload.body || notifPayload.message || '',
+        caseId: notifPayload.caseId || null
+      })
     });
-    // add an id field because the prompt says Fields: id, type...
-    await updateDoc(doc(db, `users/${uid}/notifications`, notifRef.id), { id: notifRef.id });
+    const result = await res.json();
+    return result;
   } catch (error) {
-    console.error('Failed to create notification', error);
+    console.error('Failed to create notification via server proxy:', error);
   }
 }
