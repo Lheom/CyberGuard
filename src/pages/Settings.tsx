@@ -9,10 +9,12 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { LiquidGlassCard } from '@/components/ui/liquid-glass';
 import { toast } from 'sonner';
-import { User, Building2, FileCheck, Shield, Save, Lock, Smartphone, KeyRound } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { User, Building2, FileCheck, Shield, Save, Lock, Smartphone, KeyRound, ShieldCheck, ShieldAlert } from 'lucide-react';
 
 const Settings: React.FC = () => {
   const { profile, user } = useAuth();
+  const navigate = useNavigate();
   const [displayName, setDisplayName] = useState('');
   const [agency, setAgency] = useState('');
   const [idProofUrl, setIdProofUrl] = useState('');
@@ -170,18 +172,55 @@ const Settings: React.FC = () => {
           <div className="space-y-4 pt-6">
             <div className="flex items-center gap-2 pb-2 border-b border-white/10">
               <KeyRound className="w-5 h-5 text-primary" />
-              <h2 className="text-xl font-bold text-white">Security & 2FA</h2>
+              <h2 className="text-xl font-bold text-white">Security & MFA Settings</h2>
             </div>
             
-            <div className="flex items-center justify-between p-4 rounded-xl border border-white/10 bg-white/5">
-              <div className="space-y-0.5">
-                <Label className="text-white text-base">Two-Factor Authentication (2FA)</Label>
-                <p className="text-xs text-white/50">Add an extra layer of security to your account.</p>
+            <div className="flex flex-col gap-4 p-5 rounded-2xl border border-white/10 bg-white/5">
+              <div className="flex items-center justify-between">
+                <div className="space-y-1">
+                  <Label className="text-white text-base font-extrabold tracking-tight">Multi-Factor Authentication (SMS OTP)</Label>
+                  <p className="text-xs text-white/50 max-w-md">
+                    Require SMS physical device confirmation to verify sensitive legal transactions and access roles.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  {profile?.mfaEnabled ? (
+                    <span id="mfa-enabled-badge" className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 px-3 py-1 text-xs font-black text-emerald-400 uppercase tracking-wider">
+                      <ShieldCheck className="w-3.5 h-3.5" /> MFA Enabled ✓
+                    </span>
+                  ) : (
+                    <span id="mfa-disabled-badge" className="inline-flex items-center gap-1.5 rounded-full bg-slate-500/10 border border-white/10 px-3 py-1 text-xs font-black text-slate-400 uppercase tracking-wider">
+                      <ShieldAlert className="w-3.5 h-3.5" /> Not Enabled
+                    </span>
+                  )}
+                </div>
               </div>
-              <Switch 
-                checked={is2FAEnabled} 
-                onCheckedChange={setIs2FAEnabled} 
-              />
+
+              {profile?.mfaEnabled && (profile?.mfaPhone || profile?.phone) && (
+                <div className="text-xs text-teal-400/80 font-black tracking-wider uppercase border-t border-white/5 pt-3">
+                  Enrolled Phone: <strong className="text-white font-extrabold">{profile.mfaPhone || profile.phone}</strong>
+                </div>
+              )}
+
+              {!profile?.mfaEnabled && (
+                <div className="border-t border-white/5 pt-3 flex justify-end">
+                  <Button 
+                    type="button"
+                    variant="outline"
+                    className="border-primary/20 text-teal-400 hover:bg-teal-500/10 hover:text-white text-[10px] font-black uppercase tracking-wider transition-all"
+                    onClick={() => {
+                      const signupPath = profile?.role === 'admin' 
+                        ? '/admin/mfa-setup' 
+                        : profile?.role === 'investigator' 
+                          ? '/investigator/mfa-setup' 
+                          : '/citizen/profile';
+                      navigate(signupPath);
+                    }}
+                  >
+                    Setup SMS MFA
+                  </Button>
+                </div>
+              )}
             </div>
           </div>
 

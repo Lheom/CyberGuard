@@ -55,10 +55,12 @@ function AppRoutes() {
 
   // 3. MFA Setup gate check (Mandatory for investigators and admins)
   if (user && profile && (profile.role === 'investigator' || profile.role === 'admin') && !profile.mfaEnabled) {
+    const redirectPath = profile.role === 'admin' ? '/admin/mfa-setup' : '/investigator/mfa-setup';
     return (
       <Routes>
-        <Route path="/mfa-setup" element={<MfaSetupPage />} />
-        <Route path="*" element={<Navigate to="/mfa-setup" replace />} />
+        <Route path="/investigator/mfa-setup" element={<MfaSetupPage />} />
+        <Route path="/admin/mfa-setup" element={<MfaSetupPage />} />
+        <Route path="*" element={<Navigate to={redirectPath} replace />} />
       </Routes>
     );
   }
@@ -77,7 +79,9 @@ function AppRoutes() {
       <Route path="/dashboard" element={getDashboardRedirect()} />
       <Route path="/admin" element={user && profile?.role === 'admin' ? <AdminDashboard /> : <Navigate to="/" />} />
       <Route path="/citizen" element={user && profile?.role === 'citizen' ? <CitizenDashboard /> : <Navigate to="/dashboard" />} />
+      <Route path="/citizen/profile" element={user && profile?.role === 'citizen' ? <CitizenDashboard initialPage="Profile" /> : <Navigate to="/dashboard" />} />
       <Route path="/investigator" element={user && profile?.role === 'investigator' ? <InvestigatorDashboard /> : <Navigate to="/dashboard" />} />
+      <Route path="/investigator/profile" element={user && profile?.role === 'investigator' ? <InvestigatorDashboard initialPage="Profile" /> : <Navigate to="/dashboard" />} />
       <Route path="/case/:id" element={user ? <Layout><CaseDetails /></Layout> : <Navigate to="/" />} />
       <Route path="/awareness" element={<Layout><AwarenessPortal /></Layout>} />
       <Route path="/settings" element={user ? <Layout><Settings /></Layout> : <Navigate to="/" />} />

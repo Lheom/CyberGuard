@@ -20,6 +20,7 @@ export interface UserProfile {
   status?: string;        // "Active" | "Pending" | "Suspended"
   statusReason?: string;
   mfaEnabled?: boolean;
+  mfaPhone?: string;
   phone?: string;
   division?: string;
   district?: string;

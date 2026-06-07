@@ -33,9 +33,13 @@ const GlobalToast = ({ message, onClear }: { message: string; onClear: () => voi
   );
 };
 
-const InvestigatorDashboard = () => {
+interface InvestigatorDashboardProps {
+  initialPage?: string;
+}
+
+const InvestigatorDashboard: React.FC<InvestigatorDashboardProps> = ({ initialPage }) => {
   const { profile } = useAuth();
-  const [activeTab, setActiveTab] = useState('My Cases');
+  const [activeTab, setActiveTab] = useState(initialPage === 'Profile' ? 'Profile' : 'My Cases');
   const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
   const [cases, setCases] = useState<any[]>([]);
   const navigate = useNavigate();
@@ -77,6 +81,7 @@ const InvestigatorDashboard = () => {
     { id: 'Activity Log', icon: Clock },
     { id: 'Collaboration', icon: Users },
     { id: 'My Performance', icon: Activity },
+    { id: 'Profile', icon: User },
   ];
 
   return (
@@ -198,6 +203,7 @@ const InvestigatorDashboard = () => {
                {activeTab === 'Activity Log' && <ActivityLogView />}
                {activeTab === 'Collaboration' && <CollaborationView />}
                {activeTab === 'My Performance' && <PerformanceView />}
+               {activeTab === 'Profile' && <InvestigatorProfileView />}
              </AnimatePresence>
           </div>
         </div>
@@ -1258,5 +1264,104 @@ const PerformanceView = () => (
      </div>
   </div>
 );
+
+const InvestigatorProfileView = () => {
+  const { profile } = useAuth();
+
+  return (
+    <div className="space-y-8 max-w-4xl mx-auto pb-12 animate-fade-in text-slate-800">
+      <div className="flex items-center justify-between border-b border-slate-100 pb-5">
+        <div>
+          <h2 className="text-2xl font-black text-slate-950 tracking-tight">
+            Official Investigator Profile
+          </h2>
+          <p className="text-xs text-slate-500 mt-1">
+            Display specialization scopes and legal verification properties.
+          </p>
+        </div>
+
+        {profile?.mfaEnabled ? (
+          <span className="inline-flex items-center gap-1.5 bg-emerald-50 text-emerald-700 px-3.5 py-2 rounded-full text-xs font-black uppercase tracking-wider border border-emerald-200 shadow-sm">
+            <ShieldCheck className="w-4 h-4" /> MFA Enabled ✓
+          </span>
+         ) : (
+          <span className="inline-flex items-center gap-1.5 bg-red-50 text-red-700 px-3.5 py-2 rounded-full text-xs font-black uppercase tracking-wider border border-red-200 animate-pulse">
+            <ShieldAlert className="w-4 h-4" /> MFA Enrolment Required
+          </span>
+         )}
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        {/* Left Card: Badge and Agency block */}
+        <div className="bg-slate-900 text-white p-6 rounded-[2rem] border border-slate-800 space-y-6 md:col-span-1 flex flex-col justify-between">
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] text-teal-400 font-black uppercase tracking-widest leading-none">Security Officer</span>
+              <span className="text-[10px] bg-teal-500/10 border border-teal-500/20 text-teal-300 font-extrabold px-2 py-0.5 rounded uppercase">{profile?.status || 'Active'}</span>
+            </div>
+            <div className="h-px bg-slate-800 w-full" />
+            <div className="space-y-1">
+              <span className="text-[9px] text-white/40 uppercase font-black tracking-widest leading-none">Badge Identity</span>
+              <p className="text-2xl font-black text-white tracking-widest">{profile?.badgeId || 'INV-0892'}</p>
+            </div>
+            <div className="space-y-1 block">
+              <span className="text-[9px] text-white/40 uppercase font-black tracking-widest leading-none font-bold">Assigned Agency</span>
+              <p className="text-[11px] font-extrabold text-teal-400 leading-relaxed uppercase pr-2 mt-1 whitespace-normal break-words">{profile?.agency || 'PCSWC — Cyber Support for Women & Children'}</p>
+            </div>
+          </div>
+          
+          <div className="p-4 bg-white/5 border border-white/5 rounded-2xl text-[10px] text-white/50 leading-relaxed mt-4">
+            * Badge ID and Agency designations are strict legal attributes and can only be altered by a Core administrator.
+          </div>
+        </div>
+
+        {/* Right Card: Officer Details */}
+        <div className="bg-white p-6 rounded-[2rem] border border-slate-100 shadow-sm md:col-span-2 space-y-6">
+          <h3 className="text-sm font-black text-slate-800 uppercase tracking-widest border-b border-slate-50 pb-3 flex items-center gap-2">
+            <FileText className="w-4 h-4 text-slate-400" /> Executive Metadata
+          </h3>
+          
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 col-span-1">
+            <div className="space-y-0.5">
+              <span className="text-[9px] text-slate-400 font-black uppercase tracking-widest">Full Display Name</span>
+              <p className="text-sm font-bold text-slate-800">{profile?.displayName || 'N/A'}</p>
+            </div>
+            <div className="space-y-0.5">
+              <span className="text-[9px] text-slate-400 font-black uppercase tracking-widest">Official Email ID</span>
+              <p className="text-sm font-mono text-slate-600">{profile?.email || 'N/A'}</p>
+            </div>
+            <div className="space-y-0.5">
+              <span className="text-[9px] text-slate-400 font-black uppercase tracking-widest">Contact Number</span>
+              <p className="text-sm font-bold font-mono text-slate-800">{profile?.phone || profile?.mfaPhone || 'N/A'}</p>
+            </div>
+            <div className="space-y-0.5">
+              <span className="text-[9px] text-slate-400 font-black uppercase tracking-widest">Designation/Rank</span>
+              <p className="text-sm font-bold text-slate-800">{profile?.designation || 'Inspector'}</p>
+            </div>
+            <div className="space-y-0.5 sm:col-span-2">
+              <span className="text-[9px] text-slate-400 font-black uppercase tracking-widest">Executive Department</span>
+              <p className="text-sm font-bold text-slate-800">{profile?.department || 'Digital Forensics Division'}</p>
+            </div>
+          </div>
+
+          <div className="space-y-3 pt-3 border-t border-slate-50">
+            <span className="text-[9px] text-slate-400 font-black uppercase tracking-widest block">Core Specializations Scope</span>
+            <div className="flex flex-wrap gap-2">
+              {profile?.specializations && profile.specializations.length > 0 ? (
+                profile.specializations.map((spec: any, i: number) => (
+                  <span key={i} className="inline-flex items-center gap-1 rounded-full bg-teal-50 border border-teal-100 text-teal-800 text-[10px] font-bold px-3 py-1">
+                    {spec}
+                  </span>
+                ))
+              ) : (
+                <span className="text-xs text-slate-400 italic font-semibold">No specialized scopes designated yet.</span>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
 
 export default InvestigatorDashboard;
