@@ -722,14 +722,14 @@ const ReportPage: React.FC<{ t: any; setActivePage: (page: string) => void; setC
       // 1. Determine priority/severity
       let severity = aiSeverity || 'Low';
       if (!aiSeverity) {
-        if (['CSAM', 'Hacking & Unauthorized Access', 'Financial Fraud'].includes(selectedType)) {
+        if (['Child Exploitation & CSAM', 'Unauthorized System Access & Hacking', 'Financial Fraud & Online Scams'].includes(selectedType)) {
           severity = 'High';
-        } else if (['Harassment & Threats', 'Identity Theft'].includes(selectedType)) {
+        } else if (['Online Harassment & Cyberbullying', 'Identity Theft & Account Hacking'].includes(selectedType)) {
           severity = 'Medium';
         }
       }
 
-      const caseIdStr = "CF-" + new Date().getFullYear() + "-" + Math.random().toString(36).substr(2,4).toUpperCase();
+      const caseIdStr = "DF-" + new Date().getFullYear() + "-" + Math.random().toString(36).substr(2,4).toUpperCase();
       setGeneratedCaseId(caseIdStr);
 
       // 2. Upload Evidences first
@@ -744,51 +744,68 @@ const ReportPage: React.FC<{ t: any; setActivePage: (page: string) => void; setC
       }
 
       // 3. Automatically trigger routing decision logic
-      const agencies = ["PCSWC", "DMP CCD", "CID", "BTRC CIRT"];
+      const agencies = [
+        "PCSWC — Cyber Support for Women & Children",
+        "DMP — Cyber Crime Division",
+        "CID — Cyber Police Centre",
+        "BTRC — Computer Incident Response Team",
+        "CTTC — Counter Terrorism and Transnational Crime"
+      ];
       let assignedAgency = agencies[Math.floor(Math.random() * agencies.length)];
-      if (selectedType === 'CSAM' || selectedType === 'Harassment & Threats') assignedAgency = 'PCSWC';
-      else if (selectedType === 'Financial Fraud') assignedAgency = 'CID';
-      else if (selectedType === 'Hacking & Unauthorized Access') assignedAgency = 'BTRC CIRT';
+      if (selectedType === 'Child Exploitation & CSAM' || selectedType === 'Online Harassment & Cyberbullying') {
+        assignedAgency = "PCSWC — Cyber Support for Women & Children";
+      } else if (selectedType === 'Financial Fraud & Online Scams' || selectedType === 'Mobile Banking Fraud') {
+        assignedAgency = "DMP — Cyber Crime Division";
+      } else if (selectedType === 'Identity Theft & Account Hacking' || selectedType === 'Unauthorized System Access & Hacking') {
+        assignedAgency = "CID — Cyber Police Centre";
+      } else if (selectedType === 'Phishing & Social Engineering' || selectedType === 'Telecom Fraud') {
+        assignedAgency = "BTRC — Computer Incident Response Team";
+      } else if (selectedType === 'Blackmail & Extortion') {
+        assignedAgency = "CTTC — Counter Terrorism and Transnational Crime";
+      }
 
-      let confidenceScore = Math.floor(Math.random() * 60) + 40; // Randomly between 40-100 for variety
+      let confidenceScore = Math.floor(Math.random() * 41) + 60; // 60-100 to ensure success
+      if (selectedType === 'Other') {
+        confidenceScore = Math.floor(Math.random() * 30) + 30; // 30-59 (leads to Submitted without auto routing)
+      }
       let baseRuleTriggered = `matched type ${selectedType}`;
 
       // Routing Engine Bonus Logic
       if (aiSuggestion) {
-        if (aiSuggestion.primaryType === 'CSAM' || aiSuggestion.primaryType === 'Harassment/Threats') {
-          if (assignedAgency === 'PCSWC') confidenceScore += 10;
-        } else if (aiSuggestion.primaryType === 'Financial Fraud' || aiSuggestion.primaryType === 'Mobile Banking Fraud') {
-          if (assignedAgency === 'CID') confidenceScore += 10;
-        } else if (aiSuggestion.primaryType === 'Hacking' || aiSuggestion.primaryType === 'SIM Swap') {
-          if (assignedAgency === 'BTRC CIRT') confidenceScore += 10;
+        if (aiSuggestion.primaryType?.includes('CSAM') || aiSuggestion.primaryType?.includes('Harassment')) {
+          assignedAgency = "PCSWC — Cyber Support for Women & Children";
+          confidenceScore = Math.min(confidenceScore + 10, 100);
+        } else if (aiSuggestion.primaryType?.includes('Fraud')) {
+          assignedAgency = "DMP — Cyber Crime Division";
+          confidenceScore = Math.min(confidenceScore + 10, 100);
+        } else if (aiSuggestion.primaryType?.includes('Hacking')) {
+          assignedAgency = "CID — Cyber Police Centre";
+          confidenceScore = Math.min(confidenceScore + 10, 100);
         }
         
         if (aiSuggestion.isMinorVictimLikely) {
-           assignedAgency = 'PCSWC';
+           assignedAgency = "PCSWC — Cyber Support for Women & Children";
            confidenceScore = 95;
            baseRuleTriggered = 'PCSWC-R02 (Minor Victim Possible)';
         }
         
         if (aiSuggestion.urgencyFlag) {
            severity = 'High';
-           confidenceScore += 5;
+           confidenceScore = Math.min(confidenceScore + 5, 100);
         }
       }
 
       confidenceScore = Math.min(confidenceScore, 100);
 
-      let decisionType = "AUTO_ROUTED"; // > 80
+      let decisionType = "AUTO_ROUTED"; 
       let rStatus = "Routed";
       
-      if (confidenceScore <= 60) {
-        decisionType = "MANUAL_REVIEW";
-        rStatus = "Pending Manual Review";
-      } else if (confidenceScore <= 80) {
-        decisionType = "SEMI_AUTO";
-        rStatus = "Pending Admin Verification";
+      if (confidenceScore < 60) {
+        decisionType = "MANUAL";
+        rStatus = "Submitted";
       }
 
-      const assigned = (decisionType === 'MANUAL_REVIEW' || decisionType === 'SEMI_AUTO') ? 'Unassigned' : assignedAgency;
+      const assigned = rStatus === 'Submitted' ? 'Unassigned' : assignedAgency;
 
       // 4. Create the case document
       const caseData = {

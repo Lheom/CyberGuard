@@ -39,7 +39,10 @@ interface InvestigatorDashboardProps {
 
 const InvestigatorDashboard: React.FC<InvestigatorDashboardProps> = ({ initialPage }) => {
   const { profile } = useAuth();
-  const [activeTab, setActiveTab] = useState(initialPage === 'Profile' ? 'Profile' : 'My Cases');
+  const [activeTab, setActiveTab] = useState(
+    initialPage === 'Profile' ? 'Profile' : 
+    initialPage === 'Reports' ? 'Reports' : 'My Cases'
+  );
   const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
   const [cases, setCases] = useState<any[]>([]);
   const navigate = useNavigate();
@@ -78,6 +81,7 @@ const InvestigatorDashboard: React.FC<InvestigatorDashboardProps> = ({ initialPa
     { id: 'My Cases', icon: LayoutDashboard, badge: cases.filter(c => c.status === 'new').length },
     { id: 'Case Workbench', icon: Briefcase },
     { id: 'Evidence Locker', icon: Shield },
+    { id: 'Reports', icon: FileText },
     { id: 'Activity Log', icon: Clock },
     { id: 'Collaboration', icon: Users },
     { id: 'My Performance', icon: Activity },
@@ -200,6 +204,7 @@ const InvestigatorDashboard: React.FC<InvestigatorDashboardProps> = ({ initialPa
                  </motion.div>
                )}
                {activeTab === 'Evidence Locker' && <EvidenceLockerView showToast={showToast} />}
+               {activeTab === 'Reports' && <InvestigatorReportsView />}
                {activeTab === 'Activity Log' && <ActivityLogView />}
                {activeTab === 'Collaboration' && <CollaborationView />}
                {activeTab === 'My Performance' && <PerformanceView />}
@@ -739,7 +744,9 @@ const CaseWorkbenchView = ({ cases, setCases, selectedId, setSelectedId, showToa
                       }
                    }}
                    className="appearance-none text-[10px] font-black text-teal-700 bg-teal-50 border border-teal-100 rounded-2xl pl-6 pr-10 h-12 cursor-pointer outline-none uppercase tracking-widest shadow-sm hover:bg-teal-100 transition-all">
-                  <option value="Under Investigation">Processing Case (UI)</option>
+                  <option value="Under Investigation">Under Investigation</option>
+                  <option value="Evidence Requested">Evidence Requested</option>
+                  <option value="Pending Closure">Pending Closure</option>
                   <option value="action_required">Evidence Pending</option>
                   <option value="Internal Review">Internal Review</option>
                   <option value="Escalated">Escalated Auth</option>
@@ -993,33 +1000,61 @@ const CaseWorkbenchView = ({ cases, setCases, selectedId, setSelectedId, showToa
 
               {activeWorkTab === 'Report' && (
                 <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} className="flex flex-col h-full items-center justify-center p-10 text-center space-y-8">
-                  <div className="w-24 h-24 bg-teal-50 rounded-full flex items-center justify-center text-teal-600 mb-4 animate-bounce-slow">
-                    <CheckCircle2 className="w-12 h-12" />
-                  </div>
-                  <div>
-                    <h3 className="text-2xl font-black text-slate-800 uppercase tracking-tighter mb-2">Final Case Report</h3>
-                    <p className="text-sm font-medium text-slate-500 max-w-md mx-auto italic">Generates a cryptographically signed PDF containing all case evidence, timeline events, and internal notes.</p>
-                  </div>
-                  <button 
-                    onClick={async () => {
-                       toast.success('Queuing report for compilation...');
-                       if (!activeCase.rawId) return toast.error('Mock case, cannot generate report.');
-                       try {
-                         await addDoc(collection(db, 'pendingReports'), {
-                           caseId: activeCase.rawId,
-                           investigatorUid: auth.currentUser?.uid || 'Unknown',
-                           timestamp: serverTimestamp(),
-                           status: 'queued'
-                         });
-                         toast.success('Report generation requested successfully.');
-                       } catch (e) {
-                         toast.error('Failed to request report.');
-                       }
-                    }}
-                    className="px-10 py-5 bg-teal-600 text-white rounded-2xl shadow-xl shadow-teal-200 flex items-center gap-4 text-sm font-black uppercase tracking-widest hover:bg-teal-700 hover:scale-[1.02] transition-all"
-                  >
-                    <Download className="w-5 h-5" /> Compile & Download
-                  </button>
+                  {activeCase.status === 'Pending Closure' ? (
+                    <>
+                      <div className="w-24 h-24 bg-teal-50 rounded-full flex items-center justify-center text-teal-600 mb-4 animate-bounce-slow">
+                        <CheckCircle2 className="w-12 h-12" />
+                      </div>
+                      <div>
+                        <h3 className="text-2xl font-black text-slate-800 uppercase tracking-tighter mb-2">Final Case Report</h3>
+                        <p className="text-sm font-medium text-slate-500 max-w-md mx-auto italic">Generates a cryptographically signed PDF containing all case evidence, timeline events, and internal notes.</p>
+                      </div>
+                      <button 
+                        onClick={async () => {
+                           toast.success('Queuing report for compilation...');
+                           if (!activeCase.rawId) return toast.error('Mock case, cannot generate report.');
+                           try {
+                             await addDoc(collection(db, 'pendingReports'), {
+                               caseId: activeCase.rawId,
+                               investigatorUid: auth.currentUser?.uid || 'Unknown',
+                               timestamp: serverTimestamp(),
+                               status: 'queued'
+                             });
+
+                             // Trigger the server compilation immediately
+                             await fetch('/api/generateCaseReport', {
+                               method: 'POST',
+                               headers: {
+                                 'Content-Type': 'application/json'
+                               },
+                               body: JSON.stringify({
+                                 caseId: activeCase.rawId,
+                                 requestedBy: auth.currentUser?.uid || 'Unknown'
+                               })
+                             });
+
+                             toast.success('Report generation requested successfully.');
+                           } catch (e) {
+                             toast.error('Failed to request report.');
+                           }
+                        }}
+                        className="px-10 py-5 bg-teal-600 text-white rounded-2xl shadow-xl shadow-teal-200 flex items-center gap-4 text-sm font-black uppercase tracking-widest hover:bg-teal-700 hover:scale-[1.02] transition-all"
+                      >
+                        <Download className="w-5 h-5" /> Compile & Download Report
+                      </button>
+                    </>
+                  ) : (
+                    <div className="max-w-md mx-auto space-y-4">
+                      <div className="w-20 h-20 bg-amber-50 rounded-full flex items-center justify-center text-amber-500 mx-auto">
+                        <AlertCircle className="w-10 h-10" />
+                      </div>
+                      <h3 className="text-xl font-bold text-slate-800 uppercase">Pending Closure Required</h3>
+                      <p className="text-sm font-medium text-slate-500 leading-relaxed italic">
+                        This case is currently under status: <strong className="text-slate-800 font-extrabold">{activeCase.status}</strong>. 
+                        Official Closure Reports can only be compiled once the case status has been set to <strong className="text-teal-600 font-extrabold">Pending Closure</strong>.
+                      </p>
+                    </div>
+                  )}
                 </motion.div>
               )}
            </AnimatePresence>
@@ -1129,10 +1164,10 @@ const CollaborationView = () => {
                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1 block">Target Investigator UID or Agency</label>
                      <select className="w-full h-12 px-4 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-teal-500 font-bold">
                        <option>CID — Cyber Police Centre</option>
-                       <option>Dhaka Metropolitan Police — Cyber Crime Division</option>
+                       <option>DMP — Cyber Crime Division</option>
                        <option>PCSWC — Cyber Support for Women & Children</option>
-                       <option>BTRC CIRT</option>
-                       <option>Counter Terrorism and Transnational Crime Unit (CTTC)</option>
+                       <option>BTRC — Computer Incident Response Team</option>
+                       <option>CTTC — Counter Terrorism and Transnational Crime</option>
                        <option>INV-0045 (Sultana)</option>
                      </select>
                    </div>
@@ -1360,6 +1395,146 @@ const InvestigatorProfileView = () => {
           </div>
         </div>
       </div>
+    </div>
+  );
+};
+
+const InvestigatorReportsView = () => {
+  const [reports, setReports] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!auth.currentUser) return;
+    const q = query(collection(db, 'pendingReports'));
+    const unsub = onSnapshot(q, (snap) => {
+      const arr: any[] = [];
+      snap.forEach(docSnap => {
+        const d = docSnap.data();
+        if (d.requestedBy === auth.currentUser?.uid || d.investigatorUid === auth.currentUser?.uid) {
+          arr.push({
+            id: docSnap.id,
+            ...d
+          });
+        }
+      });
+      arr.sort((a, b) => {
+        const t1 = a.requestedAt?.seconds || a.timestamp?.seconds || 0;
+        const t2 = b.requestedAt?.seconds || b.timestamp?.seconds || 0;
+        return t2 - t1;
+      });
+      setReports(arr);
+      setLoading(false);
+    }, (err) => {
+      console.error("Failed to sync reports list:", err);
+      setLoading(false);
+    });
+    return () => unsub();
+  }, []);
+
+  const getStatusBadge = (status: string) => {
+    switch (status) {
+      case 'completed':
+        return (
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-emerald-50 text-emerald-700 border border-emerald-100">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+            COMPLETED
+          </span>
+        );
+      case 'processing':
+        return (
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-blue-50 text-blue-700 border border-blue-100 animate-pulse">
+            <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-ping" />
+            PROCESSING
+          </span>
+        );
+      case 'queued':
+        return (
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-slate-100 text-slate-600 border border-slate-200">
+            <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
+            QUEUED
+          </span>
+        );
+      case 'failed':
+      default:
+        return (
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-rose-50 text-rose-700 border border-rose-100">
+            <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+            FAILED
+          </span>
+        );
+    }
+  };
+
+  return (
+    <div className="bg-white p-8 rounded-[3rem] shadow-sm border border-slate-100 min-h-screen">
+      <div className="flex items-center justify-between pb-8 border-b border-slate-100 mb-8">
+        <div>
+          <h3 className="text-2xl font-black text-slate-800 tracking-tighter uppercase tracking-widest italic">Case Compilation Reports</h3>
+          <p className="text-xs text-slate-400 font-bold uppercase tracking-widest mt-1">Authorized Investigator Digital Signatures Archive</p>
+        </div>
+      </div>
+
+      {loading ? (
+        <div className="space-y-4">
+          {[1, 2, 3].map((n) => (
+            <div key={n} className="h-20 bg-slate-50 rounded-2xl animate-pulse" />
+          ))}
+        </div>
+      ) : reports.length === 0 ? (
+        <div className="flex flex-col items-center justify-center p-20 text-center space-y-4">
+          <div className="w-16 h-16 bg-slate-50 rounded-full flex items-center justify-center text-slate-400">
+            <FileText className="w-8 h-8" />
+          </div>
+          <p className="text-sm font-bold text-slate-500 italic">No formal PDF closure reports compiled yet.</p>
+          <p className="text-xs text-slate-400 max-w-xs">You can initiate a final audit report compilation from the "Report" workbench tab once a case file status reaches Pending Closure.</p>
+        </div>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs font-medium italic">
+            <thead className="bg-slate-50 text-slate-400 font-black uppercase tracking-widest">
+              <tr>
+                <th className="px-6 py-5 rounded-tl-3xl">Report Reference ID</th>
+                <th className="px-6 py-5">Origin Case ID</th>
+                <th className="px-6 py-5">Compilation Timestamp</th>
+                <th className="px-6 py-5">Verification Status</th>
+                <th className="px-6 py-5 rounded-tr-3xl text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-150">
+              {reports.map((report) => (
+                <tr key={report.id} className="hover:bg-slate-50/50 transition-colors">
+                  <td className="px-6 py-5 font-mono text-xs font-bold text-slate-700">{report.id}</td>
+                  <td className="px-6 py-5 font-bold text-teal-600">{report.caseId || 'N/A'}</td>
+                  <td className="px-6 py-5 text-slate-500 font-bold">
+                    {report.requestedAt ? new Date(report.requestedAt.seconds * 1000).toLocaleString() : 'Just now'}
+                  </td>
+                  <td className="px-6 py-5">{getStatusBadge(report.status)}</td>
+                  <td className="px-6 py-5 text-right">
+                    {report.status === 'completed' && report.generatedPdfUrl ? (
+                      <a 
+                        href={report.generatedPdfUrl} 
+                        target="_blank" 
+                        rel="noreferrer" 
+                        className="inline-flex items-center gap-2 px-4 py-2 text-xs font-black bg-teal-600 text-white rounded-xl hover:bg-teal-700 transition"
+                      >
+                        <Download className="w-3.5 h-3.5" /> Download Report
+                      </a>
+                    ) : report.status === 'failed' ? (
+                      <span className="text-2xs text-rose-500 font-bold uppercase truncate max-w-[200px] inline-block" title={report.failureReason}>
+                        Error: {report.failureReason || 'FATAL_COMPILE_ERROR'}
+                      </span>
+                    ) : (
+                      <span className="text-2xs text-slate-400 font-bold uppercase tracking-widest leading-none">
+                        Compiling in background...
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 };

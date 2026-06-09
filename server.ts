@@ -113,6 +113,37 @@ Respond ONLY with a valid JSON object in this exact format, no other text:
     }
   });
 
+  app.post("/api/generateCaseReport", async (req, res) => {
+    try {
+      const { caseId, requestedBy } = req.body;
+      if (!caseId) {
+        return res.status(400).json({ error: "caseId is required" });
+      }
+
+      console.log(`[API generateCaseReport] Request received for case ${caseId} by user ${requestedBy}`);
+
+      // Register / queue in pendingReports
+      const reportRef = await dbAdmin.collection('pendingReports').add({
+        caseId: caseId,
+        requestedBy: requestedBy || 'system',
+        requestedAt: admin.firestore.FieldValue.serverTimestamp(),
+        status: 'queued'
+      });
+
+      console.log(`[API generateCaseReport] Registered pendingReports document ${reportRef.id} with 'queued' status`);
+
+      // Proactively run the PDF service in background for immediate responsiveness
+      generateCaseReportService(caseId, reportRef.id, requestedBy || 'system').catch(err => {
+        console.error(`[API generateCaseReport] Proactive compilation background task crash-out:`, err);
+      });
+
+      res.json({ success: true, id: reportRef.id });
+    } catch (err: any) {
+      console.error("API generateCaseReport error:", err);
+      res.status(500).json({ error: err.message });
+    }
+  });
+
   // Background queue worker to compile pdf reports
   function startPendingReportsListener() {
     console.log("[PDF Worker] Booting case report compilation worker...");

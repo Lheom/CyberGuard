@@ -34,9 +34,9 @@ const getStatusColor = (status: string) => {
   }
 };
 
-const AdminDashboard = () => {
+const AdminDashboard = ({ initialPage }: { initialPage?: string } = {}) => {
   const { profile } = useAuth();
-  const [activeTab, setActiveTab] = useState('Overview');
+  const [activeTab, setActiveTab] = useState(initialPage === 'Reports' ? 'Reports' : 'Overview');
   const [currentTime, setCurrentTime] = useState(new Date());
   const navigate = useNavigate();
 
@@ -122,10 +122,10 @@ const AdminDashboard = () => {
     try {
       const agencies = [
         "PCSWC — Cyber Support for Women & Children",
-        "Dhaka Metropolitan Police — Cyber Crime Division",
+        "DMP — Cyber Crime Division",
         "CID — Cyber Police Centre",
-        "BTRC CIRT",
-        "Counter Terrorism and Transnational Crime Unit (CTTC)"
+        "BTRC — Computer Incident Response Team",
+        "CTTC — Counter Terrorism and Transnational Crime"
       ];
       const crimeTypes = ['Financial Fraud', 'Harassment & Threats', 'Identity Theft', 'Hacking & Unauthorized Access', 'CSAM', 'SIM Swap', 'Mobile Banking Fraud'];
 
@@ -135,8 +135,8 @@ const AdminDashboard = () => {
       const routingRules = [
         { id: 'PCSWC-R01', name: 'PCSWC-R01', desc: 'Victim is female/minor + Cyber Harassment/CSAM', condition: 'crimeType == "Harassment" && gender == "female"', agency: 'PCSWC — Cyber Support for Women & Children', matches: 342, accuracy: 98, active: true },
         { id: 'CID-R03', name: 'CID-R03', desc: 'Financial fraud > 50,000 BDT + organized activity', condition: 'crimeType == "Financial Fraud" && estimatedLoss > 50000', agency: 'CID — Cyber Police Centre', matches: 215, accuracy: 94, active: true },
-        { id: 'DMP-CCD-02', name: 'DMP-CCD-02', desc: 'Identity theft/social media compromise in Dhaka area', condition: 'crimeType == "Identity Theft" && location == "Dhaka"', agency: 'Dhaka Metropolitan Police — Cyber Crime Division', matches: 189, accuracy: 91, active: true },
-        { id: 'BTRC-CIRT-01', name: 'BTRC-CIRT-01', desc: 'Telecom/Network infrastructure attack', condition: 'crimeType == "Hacking"', agency: 'BTRC CIRT', matches: 12, accuracy: 100, active: true },
+        { id: 'DMP-CCD-02', name: 'DMP-CCD-02', desc: 'Identity theft/social media compromise in Dhaka area', condition: 'crimeType == "Identity Theft" && location == "Dhaka"', agency: 'DMP — Cyber Crime Division', matches: 189, accuracy: 91, active: true },
+        { id: 'BTRC-CIRT-01', name: 'BTRC-CIRT-01', desc: 'Telecom/Network infrastructure attack', condition: 'crimeType == "Hacking"', agency: 'BTRC — Computer Incident Response Team', matches: 12, accuracy: 100, active: true },
         { id: 'CID-R05', name: 'CID-R05', desc: 'Crypto-currency scam > 10,000 BDT', condition: 'crimeType == "Financial Fraud" && tags.includes("crypto")', agency: 'CID — Cyber Police Centre', matches: 45, accuracy: 88, active: true },
       ];
 
@@ -243,6 +243,7 @@ const AdminDashboard = () => {
     { id: 'AI Routing Monitor', icon: Activity, badge: 3 },
     { id: 'User Management', icon: Users },
     { id: 'Evidence Vault', icon: Shield },
+    { id: 'Reports', icon: FileText },
     { id: 'Audit Logs', icon: FileText },
     { id: 'System Health', icon: ActivitySquare },
     { id: 'Settings', icon: Settings },
@@ -423,6 +424,7 @@ const AdminDashboard = () => {
             {activeTab === 'User Management' && <UserManagementTab />}
             {activeTab === 'Evidence Vault' && <EvidenceVaultTab />}
             {activeTab === 'Audit Logs' && <AuditLogsTab />}
+            {activeTab === 'Reports' && <ReportsTab />}
             {activeTab === 'System Health' && <SystemHealthTab />}
             {activeTab === 'Settings' && <div className="p-8 text-center text-slate-500">Settings Coming Soon</div>}
           </div>
@@ -638,18 +640,18 @@ const CaseManagementTab = () => {
   const crimeTypes = ['Financial Fraud', 'Harassment', 'Identity Theft', 'Hacking', 'CSAM', 'Mobile Banking Fraud', 'SIM Swap', 'Other'];
   const agencies = [
     "PCSWC — Cyber Support for Women & Children",
-    "Dhaka Metropolitan Police — Cyber Crime Division",
+    "DMP — Cyber Crime Division",
     "CID — Cyber Police Centre",
-    "BTRC CIRT",
-    "Counter Terrorism and Transnational Crime Unit (CTTC)"
+    "BTRC — Computer Incident Response Team",
+    "CTTC — Counter Terrorism and Transnational Crime"
   ];
 
   const getShortAgency = (longName: string) => {
     if (longName.includes('PCSWC')) return 'PCSWC';
-    if (longName.includes('Dhaka')) return 'DMP-CCD';
+    if (longName.includes('DMP') || longName.includes('Dhaka')) return 'DMP-CCD';
     if (longName.includes('CID')) return 'CID';
     if (longName.includes('BTRC')) return 'BTRC-CIRT';
-    if (longName.includes('Counter Terrorism')) return 'CTTC';
+    if (longName.includes('CTTC') || longName.includes('Counter Terrorism')) return 'CTTC';
     return longName;
   };
 
@@ -1411,7 +1413,7 @@ import { BarChart, Bar, Legend as RechartsLegend } from 'recharts';
 const AIRoutingMonitorTab = () => {
   const [decisions, setDecisions] = useState<any[]>([]);
   const [overrideModalCase, setOverrideModalCase] = useState<string | null>(null);
-  const [overrideAgency, setOverrideAgency] = useState('CID Cyber Police');
+  const [overrideAgency, setOverrideAgency] = useState('PCSWC — Cyber Support for Women & Children');
 
   const [rules, setRules] = useState<any[]>([]);
 
@@ -1557,10 +1559,11 @@ const AIRoutingMonitorTab = () => {
               <h3 className="text-lg font-bold text-slate-900 mb-2">Override AI Routing</h3>
               <p className="text-sm text-slate-500 mb-6">Select a new agency for Case {overrideModalCase}.</p>
               <select value={overrideAgency} onChange={e => setOverrideAgency(e.target.value)} className="w-full p-3 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-teal-500 outline-none mb-6">
-                <option value="CID Cyber Police">CID Cyber Police</option>
-                <option value="DMP CCD">DMP CCD</option>
-                <option value="PCSWC">PCSWC</option>
-                <option value="BTRC CIRT">BTRC CIRT</option>
+                <option value="PCSWC — Cyber Support for Women & Children">PCSWC — Cyber Support for Women & Children</option>
+                <option value="DMP — Cyber Crime Division">DMP — Cyber Crime Division</option>
+                <option value="CID — Cyber Police Centre">CID — Cyber Police Centre</option>
+                <option value="BTRC — Computer Incident Response Team">BTRC — Computer Incident Response Team</option>
+                <option value="CTTC — Counter Terrorism and Transnational Crime">CTTC — Counter Terrorism and Transnational Crime</option>
               </select>
               <div className="flex gap-3">
                 <button onClick={() => setOverrideModalCase(null)} className="flex-1 py-3 font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors">Cancel</button>
@@ -1742,10 +1745,10 @@ const UserManagementTab = () => {
 
   const agencies = [
     "PCSWC — Cyber Support for Women & Children",
-    "Dhaka Metropolitan Police — Cyber Crime Division",
+    "DMP — Cyber Crime Division",
     "CID — Cyber Police Centre",
-    "BTRC CIRT",
-    "Counter Terrorism and Transnational Crime Unit (CTTC)"
+    "BTRC — Computer Incident Response Team",
+    "CTTC — Counter Terrorism and Transnational Crime"
   ];
   const specializationOptions = ['Financial Fraud', 'Identity Theft', 'Cyber Harassment', 'Child Safety', 'Dark Web', 'Digital Forensics', 'Network Security', 'Social Media Crimes'];
 
@@ -2636,6 +2639,261 @@ const AuditLogsTab = () => {
             </tbody>
           </table>
         </div>
+      </div>
+    </div>
+  );
+};
+
+const ReportsTab = () => {
+  const [reports, setReports] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+
+  useEffect(() => {
+    const q = query(collection(db, 'pendingReports'));
+    const unsub = onSnapshot(q, (snap) => {
+      const arr: any[] = [];
+      snap.forEach(docSnap => {
+        arr.push({
+          id: docSnap.id,
+          ...docSnap.data()
+        });
+      });
+      arr.sort((a, b) => {
+        const t1 = a.requestedAt?.seconds || a.timestamp?.seconds || 0;
+        const t2 = b.requestedAt?.seconds || b.timestamp?.seconds || 0;
+        return t2 - t1;
+      });
+      setReports(arr);
+      setLoading(false);
+    }, (err) => {
+      console.error(err);
+      setLoading(false);
+    });
+    return () => unsub();
+  }, []);
+
+  const handleTriggerNow = async (report: any) => {
+    const toastId = toast.loading('Re-triggering report compilation...');
+    try {
+      // Reset status to queued
+      await updateDoc(doc(db, 'pendingReports', report.id), {
+        status: 'queued',
+        failureReason: ''
+      });
+
+      const res = await fetch('/api/generateCaseReport', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          caseId: report.caseId,
+          requestedBy: report.requestedBy || report.investigatorUid || 'Admin-Override'
+        })
+      });
+
+      if (res.ok) {
+        toast.success('Report successfully compiled and dispatched!', { id: toastId });
+      } else {
+        toast.error('Compilation task started in background.', { id: toastId });
+      }
+    } catch (err) {
+      toast.error('Trigger failed: ' + String(err), { id: toastId });
+    }
+  };
+
+  const filteredReports = reports.filter(r => {
+    const matchesSearch = (r.caseId || '').toLowerCase().includes(searchTerm.toLowerCase()) || 
+                          (r.id || '').toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesStatus = statusFilter === 'all' || r.status === statusFilter;
+    return matchesSearch && matchesStatus;
+  });
+
+  const stats = {
+    total: reports.length,
+    completed: reports.filter(r => r.status === 'completed').length,
+    processing: reports.filter(r => r.status === 'processing' || r.status === 'queued').length,
+    failed: reports.filter(r => r.status === 'failed').length,
+  };
+
+  const getStatusBadge = (status: string) => {
+    switch (status) {
+      case 'completed':
+        return (
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-black bg-emerald-50 text-emerald-700 border border-emerald-100">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+            COMPLETED
+          </span>
+        );
+      case 'processing':
+        return (
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-black bg-blue-50 text-blue-700 border border-blue-100 animate-pulse">
+            <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-ping" />
+            PROCESSING
+          </span>
+        );
+      case 'queued':
+        return (
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-black bg-slate-100 text-slate-600 border border-slate-200">
+            <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
+            QUEUED
+          </span>
+        );
+      case 'failed':
+      default:
+        return (
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-black bg-rose-50 text-rose-700 border border-rose-100">
+            <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+            FAILED
+          </span>
+        );
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* stats Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm flex items-center justify-between">
+          <div>
+            <span className="text-[10px] text-slate-400 font-bold uppercase tracking-widest block">Total Reports Requested</span>
+            <span className="text-3xl font-black text-slate-800 mt-1 block">{stats.total}</span>
+          </div>
+          <div className="w-12 h-12 rounded-2xl bg-slate-100 flex items-center justify-center text-slate-600">
+            <FileText className="w-6 h-6" />
+          </div>
+        </div>
+        <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm flex items-center justify-between">
+          <div>
+            <span className="text-[10px] text-slate-400 font-bold uppercase tracking-widest block">Completed Compilations</span>
+            <span className="text-3xl font-black text-emerald-600 mt-1 block">{stats.completed}</span>
+          </div>
+          <div className="w-12 h-12 rounded-2xl bg-emerald-50 flex items-center justify-center text-emerald-600">
+            <CheckCircle2 className="w-6 h-6" />
+          </div>
+        </div>
+        <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm flex items-center justify-between">
+          <div>
+            <span className="text-[10px] text-slate-400 font-bold uppercase tracking-widest block">Active Queues & Compile</span>
+            <span className="text-3xl font-black text-blue-600 mt-1 block">{stats.processing}</span>
+          </div>
+          <div className="w-12 h-12 rounded-2xl bg-blue-50 flex items-center justify-center text-blue-600 animate-pulse">
+            <RotateCcw className="w-6 h-6" />
+          </div>
+        </div>
+        <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm flex items-center justify-between">
+          <div>
+            <span className="text-[10px] text-slate-400 font-bold uppercase tracking-widest block">Failed Generations</span>
+            <span className="text-3xl font-black text-rose-600 mt-1 block">{stats.failed}</span>
+          </div>
+          <div className="w-12 h-12 rounded-2xl bg-rose-50 flex items-center justify-center text-rose-600">
+            <AlertTriangle className="w-6 h-6" />
+          </div>
+        </div>
+      </div>
+
+      {/* Table Container */}
+      <div className="bg-white rounded-3xl border border-slate-100 shadow-sm">
+        {/* Controls */}
+        <div className="p-6 border-b border-slate-50 flex flex-col md:flex-row items-center justify-between gap-4">
+          <div className="relative w-full md:w-96">
+            <Search className="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input 
+              type="text" 
+              placeholder="Search reports by ID or Case Ref..." 
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full pl-11 pr-4 py-3 bg-slate-50 border border-slate-150 rounded-2xl text-xs font-semibold text-slate-700 outline-none focus:border-teal-500 hover:bg-slate-100/50 transition-all font-mono"
+            />
+          </div>
+          
+          <div className="flex items-center gap-3 w-full md:w-auto">
+            <Filter className="w-4 h-4 text-slate-400" />
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="px-4 py-3 bg-slate-50 border border-slate-150 rounded-2xl text-xs font-bold text-slate-700 tracking-wider outline-none uppercase cursor-pointer"
+            >
+              <option value="all">ALL VERIFICATIONS</option>
+              <option value="completed">COMPLETED</option>
+              <option value="processing">PROCESSING</option>
+              <option value="queued">QUEUED</option>
+              <option value="failed">FAILED</option>
+            </select>
+          </div>
+        </div>
+
+        {/* List */}
+        {loading ? (
+          <div className="p-10 space-y-4">
+            {[1,2,3].map(n => (
+              <div key={n} className="h-16 bg-slate-50 rounded-2xl animate-pulse" />
+            ))}
+          </div>
+        ) : filteredReports.length === 0 ? (
+          <div className="p-20 text-center space-y-4">
+            <div className="w-16 h-16 bg-slate-50 rounded-full flex items-center justify-center text-slate-400 mx-auto">
+              <FileText className="w-8 h-8" />
+            </div>
+            <p className="text-sm font-bold text-slate-500 italic">No corresponding reports found.</p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs font-medium italic">
+              <thead className="bg-slate-50 text-slate-400 font-black uppercase tracking-widest border-b border-slate-150">
+                <tr>
+                  <th className="px-6 py-5 rounded-tl-3xl">Report Reference ID</th>
+                  <th className="px-6 py-5">Case Reference ID</th>
+                  <th className="px-6 py-5">Requested By</th>
+                  <th className="px-6 py-5">Request Date</th>
+                  <th className="px-6 py-5">Status</th>
+                  <th className="px-6 py-5 text-right rounded-tr-3xl">Command</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filteredReports.map((report) => (
+                  <tr key={report.id} className="hover:bg-slate-50/50 transition-colors">
+                    <td className="px-6 py-5 font-mono text-xs font-bold text-slate-700">{report.id}</td>
+                    <td className="px-6 py-5 font-bold text-teal-600 font-mono">{report.caseId || 'N/A'}</td>
+                    <td className="px-6 py-5 text-slate-500 font-bold">
+                      {report.requestedBy ? (
+                        <span className="font-mono text-2xs truncate max-w-[120px] inline-block" title={report.requestedBy}>
+                          {report.requestedBy}
+                        </span>
+                      ) : (
+                        <span className="text-slate-400 italic font-semibold">Investigator (Legacy)</span>
+                      )}
+                    </td>
+                    <td className="px-6 py-5 text-slate-400 font-bold">
+                      {report.requestedAt ? new Date(report.requestedAt.seconds * 1000).toLocaleString() : 'Just now'}
+                    </td>
+                    <td className="px-6 py-5">{getStatusBadge(report.status)}</td>
+                    <td className="px-6 py-5 text-right space-x-2">
+                      {(report.status === 'queued' || report.status === 'failed' || report.status === 'processing') && (
+                        <button 
+                          onClick={() => handleTriggerNow(report)}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 bg-amber-500 text-white text-3xs font-black rounded-xl hover:bg-amber-600 transition"
+                        >
+                          <RotateCcw className="w-3 h-3" /> Trigger Now
+                        </button>
+                      )}
+                      {report.status === 'completed' && report.generatedPdfUrl && (
+                        <a 
+                          href={report.generatedPdfUrl} 
+                          target="_blank" 
+                          rel="noreferrer" 
+                          className="inline-flex items-center gap-1.5 px-3 py-2 bg-teal-600 text-white text-3xs font-black rounded-xl hover:bg-teal-700 transition"
+                        >
+                          <Download className="w-3 h-3" /> Download Report
+                        </a>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </div>
   );

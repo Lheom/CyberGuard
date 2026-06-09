@@ -135,15 +135,15 @@ const AdminView = () => {
        const docs = snap.docs.map(d => d.data());
        const agencies = [
         "PCSWC — Cyber Support for Women & Children",
-        "Dhaka Metropolitan Police — Cyber Crime Division",
+        "DMP — Cyber Crime Division",
         "CID — Cyber Police Centre",
-        "BTRC CIRT",
-        "Counter Terrorism and Transnational Crime Unit (CTTC)"
+        "BTRC — Computer Incident Response Team",
+        "CTTC — Counter Terrorism and Transnational Crime"
        ];
        
        const stats = agencies.map(name => {
          const agencyCases = docs.filter(d => d.assignedAgency === name);
-         const activeCount = agencyCases.filter(d => d.status !== 'Resolved' && d.status !== 'Closed').length;
+         const activeCount = agencyCases.filter(d => d.status !== 'Closed' && d.status !== 'Archived').length;
          const workload = Math.min(Math.round((activeCount / 50) * 100), 100); // Assuming capacity of 50 per agency for demo
          
          return {
@@ -912,21 +912,19 @@ const CitizenView = ({ status = "Routed", statusHistory = [] }: { status?: strin
 
   const baseSteps = [
     { key: "Submitted", label: "Complaint Received", done: false, time: null, active: false, actor: "System" },
-    { key: "Validating", label: "Under Review", done: false, time: null, active: false, actor: null },
     { key: "Routed", label: "Routed to Specialists", done: false, time: null, active: false, actor: null },
     { key: "Under Investigation", label: "Investigation Opened", done: false, time: null, active: false, actor: null },
-    { key: "Ready for Review", label: "Report Filed", done: false, time: null, active: false, actor: "Case Officer" },
-    { key: "Resolved", label: "Resolution", done: false, time: null, active: false, actor: null }
+    { key: "Pending Closure", label: "Pending Closure Review", done: false, time: null, active: false, actor: null },
+    { key: "Closed", label: "Case Resolved & Closed", done: false, time: null, active: false, actor: null }
   ];
 
   if (statusHistory.some(s => s.status === 'Evidence Requested') || needsAction) {
-    baseSteps.splice(4, 0, { key: "Evidence Requested", label: "Evidence Requested", done: false, time: null, active: false, actor: "Case Officer" });
+    baseSteps.splice(3, 0, { key: "Evidence Requested", label: "Evidence Requested", done: false, time: null, active: false, actor: "Case Officer" });
   }
 
   const steps = baseSteps.map(stepTemplate => {
     let matchStatuses = [stepTemplate.key];
-    if (stepTemplate.key === "Routed") matchStatuses = ["Routed", "Flagged for Review", "Pending Manual Review"];
-    else if (stepTemplate.key === "Resolved") matchStatuses = ["Resolved", "Closed"];
+    if (stepTemplate.key === "Closed") matchStatuses = ["Closed", "Archived"];
     
     // Find the latest occurrence in history
     const historyEntry = statusHistory.slice().reverse().find((h: any) => matchStatuses.includes(h.status));

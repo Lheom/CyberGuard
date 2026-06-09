@@ -131,6 +131,13 @@ const CaseDetails: React.FC = () => {
       const updateData: any = {
         status: newStatus,
         updatedAt: serverTimestamp(),
+        statusHistory: arrayUnion({
+          status: newStatus,
+          changedBy: profile.uid,
+          changedByRole: profile.role,
+          reason: `Status changed to ${newStatus}`,
+          timestamp: new Date().toISOString()
+        })
       };
 
       // If assigning to self
@@ -148,20 +155,25 @@ const CaseDetails: React.FC = () => {
 
       try {
         await addDoc(collection(db, 'auditLogs'), {
-          caseId: caseData.caseId,
-          caseRawId: caseData.id,
-          actor: profile.displayName || profile.uid,
-          actorUid: profile.uid,
-          action: 'STATUS_UPDATE',
-          details: `Status changed from ${caseData.status} to ${newStatus}`,
+          action: 'STATUS_CHANGED',
+          performedBy: {
+            uid: profile.uid,
+            email: profile.email || '',
+            role: profile.role,
+            displayName: profile.displayName || ''
+          },
+          targetEntity: caseData.caseId,
+          targetEntityType: 'case',
+          previousState: { status: caseData.status },
+          newState: { status: newStatus },
           timestamp: serverTimestamp(),
         });
       } catch (error) {
-        console.warn("Audit log creation failed:", error);
+         console.warn("Audit log creation failed:", error);
       }
 
-      // Update global stats if case is resolved
-      if (newStatus === 'Resolved' && caseData.status !== 'Resolved') {
+      // Update global stats if case is Closed
+      if (newStatus === 'Closed' && caseData.status !== 'Closed') {
         try {
           await updateDoc(doc(db, 'metadata', 'stats'), {
             resolvedCases: increment(1)
@@ -324,15 +336,13 @@ const CaseDetails: React.FC = () => {
 
   const getStatusBadge = (status: string) => {
     switch (status) {
-      case 'New': return <Badge variant="outline" className="bg-blue-500 text-white border-none px-3 py-1 shadow-sm">New</Badge>;
-      case 'Pending Manual Review': return <Badge variant="outline" className="bg-orange-500 text-white border-none px-3 py-1 shadow-sm">Awaiting Routing</Badge>;
-      case 'Pending Admin Verification': return <Badge variant="outline" className="bg-orange-400 text-white border-none px-3 py-1 shadow-sm">Verifying</Badge>;
-      case 'Routed': return <Badge variant="outline" className="bg-indigo-600 text-white border-none px-3 py-1 shadow-sm">Routed to Agency</Badge>;
-      case 'Under Investigation': return <Badge variant="outline" className="bg-amber-600 text-white border-none px-3 py-1 shadow-sm">Investigating</Badge>;
-      case 'action_required': return <Badge variant="outline" className="bg-red-500 text-white border-none px-3 py-1 shadow-sm">Action Required</Badge>;
-      case 'Internal Review': return <Badge variant="outline" className="bg-purple-600 text-white border-none px-3 py-1 shadow-sm">Final Review</Badge>;
-      case 'Resolved': return <Badge variant="outline" className="bg-emerald-600 text-white border-none px-3 py-1 shadow-sm">Resolved</Badge>;
-      case 'Escalated': return <Badge variant="outline" className="bg-rose-600 text-white border-none px-3 py-1 shadow-sm">Escalated</Badge>;
+      case 'Submitted': return <Badge variant="outline" className="bg-slate-100 text-slate-600 border border-slate-200 px-3 py-1 shadow-sm">Submitted</Badge>;
+      case 'Routed': return <Badge variant="outline" className="bg-blue-100 text-blue-700 border border-blue-200 px-3 py-1 shadow-sm">Routed</Badge>;
+      case 'Under Investigation': return <Badge variant="outline" className="bg-yellow-100 text-yellow-700 border border-yellow-200 px-3 py-1 shadow-sm">Under Investigation</Badge>;
+      case 'Evidence Requested': return <Badge variant="outline" className="bg-orange-100 text-orange-700 border border-orange-200 px-3 py-1 shadow-sm">Evidence Requested</Badge>;
+      case 'Pending Closure': return <Badge variant="outline" className="bg-purple-100 text-purple-700 border border-purple-200 px-3 py-1 shadow-sm">Pending Closure</Badge>;
+      case 'Closed': return <Badge variant="outline" className="bg-green-100 text-green-700 border border-green-200 px-3 py-1 shadow-sm">Closed</Badge>;
+      case 'Archived': return <Badge variant="outline" className="bg-gray-200 text-gray-600 border border-gray-300 px-3 py-1 shadow-sm">Archived</Badge>;
       default: return <Badge variant="outline" className="bg-slate-500 text-white border-none px-3 py-1 shadow-sm">{status}</Badge>;
     }
   };
@@ -383,7 +393,19 @@ const CaseDetails: React.FC = () => {
                 </AlertDialog>
               )}
               {caseData.status === 'Under Investigation' && (
-                <Button onClick={() => handleStatusUpdate('Resolved')}>Mark as Resolved</Button>
+                <div className="flex gap-2">
+                  <Button onClick={() => handleStatusUpdate('Evidence Requested')} className="font-bold">Request Evidence</Button>
+                  <Button onClick={() => handleStatusUpdate('Pending Closure')} className="bg-purple-600 hover:bg-purple-700 text-white font-bold">Request Closure</Button>
+                </div>
+              )}
+              {caseData.status === 'Evidence Requested' && (
+                <Button onClick={() => handleStatusUpdate('Under Investigation')} className="font-bold">Resume Investigation</Button>
+              )}
+              {caseData.status === 'Pending Closure' && isAdmin && (
+                <div className="flex gap-2">
+                  <Button onClick={() => handleStatusUpdate('Closed')} className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold">Approve Closure (Close Case)</Button>
+                  <Button onClick={() => handleStatusUpdate('Under Investigation')} variant="destructive" className="font-bold">Reject & Resume</Button>
+                </div>
               )}
             </div>
           )}

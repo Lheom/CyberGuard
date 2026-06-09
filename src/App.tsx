@@ -78,10 +78,12 @@ function AppRoutes() {
       <Route path="/" element={<Layout><LandingPage /></Layout>} />
       <Route path="/dashboard" element={getDashboardRedirect()} />
       <Route path="/admin" element={user && profile?.role === 'admin' ? <AdminDashboard /> : <Navigate to="/" />} />
+      <Route path="/admin/reports" element={user && profile?.role === 'admin' ? <AdminDashboard initialPage="Reports" /> : <Navigate to="/" />} />
       <Route path="/citizen" element={user && profile?.role === 'citizen' ? <CitizenDashboard /> : <Navigate to="/dashboard" />} />
       <Route path="/citizen/profile" element={user && profile?.role === 'citizen' ? <CitizenDashboard initialPage="Profile" /> : <Navigate to="/dashboard" />} />
       <Route path="/investigator" element={user && profile?.role === 'investigator' ? <InvestigatorDashboard /> : <Navigate to="/dashboard" />} />
       <Route path="/investigator/profile" element={user && profile?.role === 'investigator' ? <InvestigatorDashboard initialPage="Profile" /> : <Navigate to="/dashboard" />} />
+      <Route path="/investigator/reports" element={user && profile?.role === 'investigator' ? <InvestigatorDashboard initialPage="Reports" /> : <Navigate to="/dashboard" />} />
       <Route path="/case/:id" element={user ? <Layout><CaseDetails /></Layout> : <Navigate to="/" />} />
       <Route path="/awareness" element={<Layout><AwarenessPortal /></Layout>} />
       <Route path="/settings" element={user ? <Layout><Settings /></Layout> : <Navigate to="/" />} />
