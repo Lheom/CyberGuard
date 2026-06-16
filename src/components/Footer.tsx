@@ -60,6 +60,12 @@ const Footer: React.FC = () => {
                 )}
               </li>
               <li><Link to="/awareness" className="hover:text-primary transition-colors">Awareness Portal</Link></li>
+              <li>
+                <Link to="/project-report" className="hover:text-primary transition-colors flex items-center gap-1">
+                  <span className="inline-block w-2 h-2 rounded-full bg-teal-400 animate-pulse"></span>
+                  Academic Project Report (10 Marks)
+                </Link>
+              </li>
             </ul>
           </div>
 
