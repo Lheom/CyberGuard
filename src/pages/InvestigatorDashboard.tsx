@@ -3,7 +3,7 @@ import {
   Bell, Search, Briefcase, LayoutDashboard, Shield, Clock, Users, Activity, 
   LogOut, ChevronRight, ShieldAlert, FileText, MessageSquare, CheckCircle2, 
   AlertCircle, Download, Share2, TrendingUp, Award, Eye, Plus, Send, 
-  MoreVertical, Check, Filter, Zap, Info, FileSearch, ExternalLink, Lock, Unlock, Hash, ShieldCheck, Quote, ChevronDown, User, Globe, Settings, X
+  MoreVertical, Check, Filter, Zap, Info, FileSearch, ExternalLink, Lock, Unlock, Hash, ShieldCheck, Quote, ChevronDown, User, Globe, Settings, X, Sparkles
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
@@ -380,6 +380,124 @@ const CaseWorkbenchView = ({ cases, setCases, selectedId, setSelectedId, showToa
   const { profile } = useAuth();
   const [isVerifyingHash, setIsVerifyingHash] = useState<string | null>(null);
   const [tamperedFileError, setTamperedFileError] = useState<{ fileName: string; expectedHash: string; actualHash: string } | null>(null);
+
+  const [loadingBrief, setLoadingBrief] = useState(false);
+  const triggerForensicBrief = async () => {
+    if (!activeCase.rawId) {
+      toast.error("Mock case context, cannot run analysis.");
+      return;
+    }
+    setLoadingBrief(true);
+    try {
+      const response = await fetch('/api/forensic-brief', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          caseId: activeCase.id,
+          title: activeCase.title || 'Case Report',
+          description: activeCase.description,
+          crimeType: activeCase.crimeType,
+          victimProfile: activeCase.raw?.victimProfile || {},
+          evidenceCount: activeCase?.raw?.evidenceFiles?.length || 0
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error("Failed to reach forensics brief node.");
+      }
+
+      const result = await response.json();
+      if (result.error) {
+        throw new Error(result.error);
+      }
+
+      // Save to Firestore under cases/{id}/aiForensicBrief
+      await updateDoc(doc(db, 'cases', activeCase.rawId), {
+        aiForensicBrief: result,
+        updatedAt: serverTimestamp()
+      });
+
+      toast.success("AI Forensic Brief compiled successfully!");
+    } catch (err: any) {
+      console.error(err);
+      toast.error(`Verification error: ${err.message || 'Brief generation failed.'}`);
+    } finally {
+      setLoadingBrief(false);
+    }
+  };
+
+  const [narrativeDraft, setNarrativeDraft] = useState('');
+  const [loadingNarrative, setLoadingNarrative] = useState(false);
+  const [savingNarrative, setSavingNarrative] = useState(false);
+
+  useEffect(() => {
+    if (activeCase) {
+      setNarrativeDraft(activeCase.raw?.caseNarrativeDraft || '');
+    }
+  }, [activeCase]);
+
+  const generateNarrative = async () => {
+    if (!activeCase.rawId) {
+      toast.error("Mock case context, cannot run AI simulation.");
+      return;
+    }
+    setLoadingNarrative(true);
+    try {
+      const response = await fetch('/api/case-narrative', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          caseId: activeCase.id,
+          title: activeCase.title || 'Case Report',
+          description: activeCase.description,
+          crimeType: activeCase.crimeType,
+          victimProfile: activeCase.raw?.victimProfile || {},
+          severity: activeCase.severity
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error("Failed compiling narrative text via Gemini.");
+      }
+
+      const result = await response.json();
+      if (result.error) {
+        throw new Error(result.error);
+      }
+
+      setNarrativeDraft(result.text || '');
+      toast.success("AI Case Narrative generated successfully!");
+    } catch (err: any) {
+      console.error(err);
+      toast.error(err.message || 'Verification failed.');
+    } finally {
+      setLoadingNarrative(false);
+    }
+  };
+
+  const saveNarrative = async () => {
+    if (!activeCase.rawId) {
+      toast.error("Mock case context, cannot save draft.");
+      return;
+    }
+    setSavingNarrative(true);
+    try {
+      await updateDoc(doc(db, 'cases', activeCase.rawId), {
+        caseNarrativeDraft: narrativeDraft,
+        updatedAt: serverTimestamp()
+      });
+      toast.success("Draft case narrative secured in Firestore!");
+    } catch (err: any) {
+      console.error(err);
+      toast.error("Cloud storage error.");
+    } finally {
+      setSavingNarrative(false);
+    }
+  };
 
   const verifyAndDownloadFile = async (ev: any, caseDocId: string, caseIdStr: string, indexInArray: number) => {
     setIsVerifyingHash(ev.fileName);
@@ -813,6 +931,102 @@ const CaseWorkbenchView = ({ cases, setCases, selectedId, setSelectedId, showToa
                          </div>
                       </div>
                    </div>
+                    {/* AI Forensic Brief Panel */}
+                    {activeCase.raw?.aiForensicBrief ? (
+                      <div className="bg-white p-10 border border-slate-100 rounded-[3rem] shadow-sm space-y-8 animate-fadeIn mt-12">
+                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                            <div className="flex items-center gap-3">
+                               <Sparkles className="w-5 h-5 text-teal-600 animate-pulse" />
+                               <h4 className="text-[11px] font-black tracking-widest text-[#0D9488] uppercase">CYBER INTELLIGENCE AI FORENSIC BRIEF</h4>
+                            </div>
+                            <button 
+                               onClick={triggerForensicBrief} 
+                               disabled={loadingBrief}
+                               className="px-6 py-2.5 bg-slate-50 border border-slate-200 hover:border-teal-500 hover:text-teal-600 text-2xs font-extrabold uppercase tracking-wider rounded-xl transition-all cursor-pointer disabled:opacity-50 inline-flex items-center justify-center gap-2"
+                            >
+                              <Sparkles className="w-3.5 h-3.5 text-teal-600" />
+                              {loadingBrief ? 'Re-analyzing...' : 'Refresh Brief'}
+                            </button>
+                         </div>
+
+                         <div className="text-2xs font-black text-[#0D9488] uppercase tracking-widest bg-teal-50 border border-teal-100 rounded-lg px-4 py-2 inline-block">
+                            ✦ AI-generated forensics insight — verify independently before official use
+                         </div>
+
+                         {/* 3 Main Highlights */}
+                         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                            <div className="p-6 bg-slate-50/50 border border-slate-100 rounded-[2rem] shadow-inner">
+                               <span className="text-[9px] font-black text-rose-500 uppercase tracking-widest leading-none block">CRIMINAL RISK LEVEL</span>
+                               <p className="text-xl font-extrabold text-slate-800 uppercase mt-2">{activeCase.raw.aiForensicBrief.riskLevel || 'High'}</p>
+                            </div>
+                            <div className="p-6 bg-slate-50/50 border border-slate-100 rounded-[2rem] shadow-inner">
+                               <span className="text-[9px] font-black text-amber-500 uppercase tracking-widest leading-none block">DIFFICULTY COMPLEXITY</span>
+                               <p className="text-xl font-extrabold text-slate-800 uppercase mt-2">{activeCase.raw.aiForensicBrief.estimatedComplexity || 'Medium'}</p>
+                            </div>
+                            <div className="p-6 bg-slate-50/50 border border-slate-100 rounded-[2rem] shadow-inner">
+                               <span className="text-[9px] font-black text-teal-600 uppercase tracking-widest leading-none block">SUGGESTED INVESTIGATOR SPECIALTY</span>
+                               <p className="text-sm font-extrabold text-slate-800 mt-2">{activeCase.raw.aiForensicBrief.suggestedSpecialization || 'Cyber-Forensics'}</p>
+                            </div>
+                         </div>
+
+                         <div className="space-y-3 pt-2">
+                            <h5 className="text-[10px] font-black text-slate-400 uppercase tracking-widest">EXECUTIVE SUMMARY REPORT</h5>
+                            <p className="text-sm font-medium text-slate-700 leading-relaxed font-sans">{activeCase.raw.aiForensicBrief.executiveSummary}</p>
+                         </div>
+
+                         <div className="grid grid-cols-1 md:grid-cols-2 gap-8 pt-6 border-t border-slate-100">
+                            <div className="space-y-4">
+                               <h5 className="text-[10px] font-black text-slate-400 uppercase tracking-widest">KEY FORENSIC FINDINGS</h5>
+                               <ul className="space-y-2.5 text-xs font-semibold text-slate-600 list-disc list-inside">
+                                 {activeCase.raw.aiForensicBrief.keyFindings?.map((item: string, idx: number) => (
+                                   <li key={idx} className="leading-relaxed">{item}</li>
+                                 ))}
+                               </ul>
+                            </div>
+                            <div className="space-y-4">
+                               <h5 className="text-[10px] font-black text-slate-400 uppercase tracking-widest">RECOMMENDED INVESTIGATION PLAN</h5>
+                               <ul className="space-y-2.5 text-xs font-semibold text-teal-700 list-disc list-inside">
+                                 {activeCase.raw.aiForensicBrief.recommendedActions?.map((item: string, idx: number) => (
+                                   <li key={idx} className="leading-relaxed">{item}</li>
+                                 ))}
+                               </ul>
+                            </div>
+                         </div>
+
+                         <div className="grid grid-cols-1 md:grid-cols-2 gap-8 pt-6 border-t border-slate-100">
+                            <div className="space-y-4">
+                               <h5 className="text-[10px] font-black text-slate-400 uppercase tracking-widest">IDENTIFIED EVIDENCE GAPS</h5>
+                               <ul className="space-y-2.5 text-xs font-semibold text-rose-600 list-disc list-inside">
+                                 {activeCase.raw.aiForensicBrief.evidenceGaps?.map((item: string, idx: number) => (
+                                   <li key={idx} className="leading-relaxed">{item}</li>
+                                 ))}
+                               </ul>
+                            </div>
+                            <div className="space-y-4">
+                               <h5 className="text-[10px] font-black text-slate-400 uppercase tracking-widest">BANGLADESH PENAL & CYBER LAW COMPLIANCE</h5>
+                               <p className="text-xs font-semibold text-slate-600 leading-relaxed font-sans bg-slate-50/50 p-4 border border-slate-100 rounded-2xl">{activeCase.raw.aiForensicBrief.legalConsiderations}</p>
+                            </div>
+                         </div>
+                      </div>
+                    ) : (
+                      <div className="bg-white p-12 border border-slate-200 border-dashed rounded-[3rem] text-center space-y-6 mt-12 animate-fadeIn">
+                         <div className="w-16 h-16 bg-teal-50 rounded-full flex items-center justify-center text-teal-600 mx-auto">
+                            <Sparkles className="w-8 h-8 animate-pulse" />
+                         </div>
+                         <div className="space-y-2">
+                            <h4 className="text-md font-black text-slate-800 uppercase tracking-tight">AI FORENSIC RECONNAISSANCE BRIEF</h4>
+                            <p className="text-xs font-medium text-slate-400 max-w-sm mx-auto">Leverage modern AI language learning heuristics to compile a forensic investigation overview, key findings, recommended actions, and evidence gap analyses.</p>
+                         </div>
+                         <button 
+                            onClick={triggerForensicBrief}
+                            disabled={loadingBrief}
+                            className="px-8 py-3 bg-slate-900 border border-slate-950 text-white rounded-2xl hover:bg-teal-600 text-[10px] font-black uppercase tracking-[0.2em] transition-all shadow-lg cursor-pointer disabled:opacity-50 inline-flex items-center gap-3"
+                         >
+                           <Sparkles className="w-4 h-4 text-teal-400" />
+                           {loadingBrief ? 'Initializing AI Node Analysis...' : 'Generate New Forensics AI Brief'}
+                         </button>
+                      </div>
+                    )}
                 </motion.div>
               )}
 
@@ -904,27 +1118,29 @@ const CaseWorkbenchView = ({ cases, setCases, selectedId, setSelectedId, showToa
                 <div className="max-w-md mx-auto py-10 relative">
                    <div className="absolute left-6 top-10 bottom-10 w-0.5 bg-slate-100" />
                    <div className="space-y-12 relative">
-                      {[
-                        { label: 'Citizen Portal Submission', time: '28 Apr, 10:00 AM', actor: 'Fahmida K.', done: true },
-                        { label: 'System Validation Completed', time: '28 Apr, 10:02 AM', actor: 'DiFore AI', done: true },
-                        { label: 'Assigned to Agent INV-0042', time: '29 Apr, 09:12 AM', actor: 'INV-ROOT', done: true },
-                        { label: 'Investigation Initialized', time: 'Today', actor: 'Rafiqul I.', current: true },
-                        { label: 'Resolution', time: 'Pending', actor: '-', future: true },
-                      ].map((s, i) => (
-                        <div key={i} className={`flex gap-10 items-start ${s.future ? 'opacity-30' : 'opacity-100'}`}>
-                           <div className={`relative z-10 w-4 h-4 rounded-full mt-1.5 ring-8 ring-white ${
-                             s.done ? 'bg-teal-500' : s.current ? 'bg-teal-400 animate-pulse' : 'bg-slate-200'
-                           }`} />
-                           <div className="flex-1 uppercase">
-                              <h5 className="text-[13px] font-black text-slate-800 mb-1">{s.label}</h5>
-                              <div className="flex items-center gap-3 text-[10px] font-bold text-slate-400 tracking-widest">
-                                 <span>{s.time}</span>
-                                 <span className="w-1 h-1 bg-slate-300 rounded-full" />
-                                 <span>{s.actor}</span>
-                              </div>
-                           </div>
+                      {(activeCase.raw?.statusHistory || []).map((s: any, i: number) => {
+                        const dateObj = s.timestamp?.seconds ? new Date(s.timestamp.seconds * 1000) : s.timestamp ? new Date(s.timestamp) : new Date();
+                        const formattedTime = dateObj.toLocaleString('en-US', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+                        return (
+                          <div key={i} className="flex gap-10 items-start opacity-100">
+                             <div className="relative z-10 w-4 h-4 rounded-full mt-1.5 ring-8 ring-white bg-teal-500 animate-pulse" />
+                             <div className="flex-1 uppercase">
+                                <h5 className="text-[13px] font-black text-slate-800 mb-1">{s.status}</h5>
+                                <p className="text-xs text-slate-500 normal-case mb-1 font-medium">{s.note || s.reason || ''}</p>
+                                <div className="flex items-center gap-3 text-[10px] font-bold text-slate-400 tracking-widest">
+                                   <span>{formattedTime}</span>
+                                   <span className="w-1 h-1 bg-slate-300 rounded-full" />
+                                   <span>{s.actor || 'System'}</span>
+                                </div>
+                             </div>
+                          </div>
+                        );
+                      })}
+                      {(!activeCase.raw?.statusHistory || activeCase.raw.statusHistory.length === 0) && (
+                        <div className="py-12 text-center text-slate-400 font-bold text-sm">
+                          No status history transitions recorded.
                         </div>
-                      ))}
+                      )}
                    </div>
                 </div>
               )}
@@ -999,62 +1215,104 @@ const CaseWorkbenchView = ({ cases, setCases, selectedId, setSelectedId, showToa
               )}
 
               {activeWorkTab === 'Report' && (
-                <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} className="flex flex-col h-full items-center justify-center p-10 text-center space-y-8">
-                  {activeCase.status === 'Pending Closure' ? (
-                    <>
-                      <div className="w-24 h-24 bg-teal-50 rounded-full flex items-center justify-center text-teal-600 mb-4 animate-bounce-slow">
-                        <CheckCircle2 className="w-12 h-12" />
-                      </div>
-                      <div>
-                        <h3 className="text-2xl font-black text-slate-800 uppercase tracking-tighter mb-2">Final Case Report</h3>
-                        <p className="text-sm font-medium text-slate-500 max-w-md mx-auto italic">Generates a cryptographically signed PDF containing all case evidence, timeline events, and internal notes.</p>
-                      </div>
-                      <button 
-                        onClick={async () => {
-                           toast.success('Queuing report for compilation...');
-                           if (!activeCase.rawId) return toast.error('Mock case, cannot generate report.');
-                           try {
-                             await addDoc(collection(db, 'pendingReports'), {
-                               caseId: activeCase.rawId,
-                               investigatorUid: auth.currentUser?.uid || 'Unknown',
-                               timestamp: serverTimestamp(),
-                               status: 'queued'
-                             });
+                <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} className="space-y-12">
+                  {/* Case Narrative Workspace */}
+                  <div className="bg-white p-10 border border-slate-100 rounded-[3rem] text-left space-y-6 max-w-4xl mx-auto shadow-sm w-full animate-fadeIn">
+                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-5">
+                        <div className="flex items-center gap-3">
+                           <Sparkles className="w-5 h-5 text-teal-600 animate-pulse" />
+                           <h4 className="text-[11px] font-black tracking-widest text-[#0D9488] uppercase">INVESTIGATION CASE NARRATIVE LABORATORY</h4>
+                        </div>
+                        <button 
+                           onClick={generateNarrative} 
+                           disabled={loadingNarrative}
+                           className="px-6 py-2.5 bg-slate-900 border border-slate-950 text-white hover:bg-teal-600 text-2xs font-extrabold uppercase tracking-widest rounded-xl transition-all cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2"
+                        >
+                          <Sparkles className="w-3.5 h-3.5 text-teal-400" />
+                          {loadingNarrative ? 'Synthesizing...' : 'Draft AI Narrative'}
+                        </button>
+                     </div>
 
-                             // Trigger the server compilation immediately
-                             await fetch('/api/generateCaseReport', {
-                               method: 'POST',
-                               headers: {
-                                 'Content-Type': 'application/json'
-                               },
-                               body: JSON.stringify({
-                                 caseId: activeCase.rawId,
-                                 requestedBy: auth.currentUser?.uid || 'Unknown'
-                               })
-                             });
+                     <p className="text-xs font-semibold text-slate-500 leading-relaxed italic">
+                        Compile a professional narrative outlining incident chronologies, suspected vectors, investigative activities, and forensic findings. This text can be edited below and saved into the official permanent case report.
+                     </p>
 
-                             toast.success('Report generation requested successfully.');
-                           } catch (e) {
-                             toast.error('Failed to request report.');
-                           }
-                        }}
-                        className="px-10 py-5 bg-teal-600 text-white rounded-2xl shadow-xl shadow-teal-200 flex items-center gap-4 text-sm font-black uppercase tracking-widest hover:bg-teal-700 hover:scale-[1.02] transition-all"
-                      >
-                        <Download className="w-5 h-5" /> Compile & Download Report
-                      </button>
-                    </>
-                  ) : (
-                    <div className="max-w-md mx-auto space-y-4">
-                      <div className="w-20 h-20 bg-amber-50 rounded-full flex items-center justify-center text-amber-500 mx-auto">
-                        <AlertCircle className="w-10 h-10" />
-                      </div>
-                      <h3 className="text-xl font-bold text-slate-800 uppercase">Pending Closure Required</h3>
-                      <p className="text-sm font-medium text-slate-500 leading-relaxed italic">
-                        This case is currently under status: <strong className="text-slate-800 font-extrabold">{activeCase.status}</strong>. 
-                        Official Closure Reports can only be compiled once the case status has been set to <strong className="text-teal-600 font-extrabold">Pending Closure</strong>.
-                      </p>
-                    </div>
-                  )}
+                     <textarea 
+                        value={narrativeDraft}
+                        onChange={e => setNarrativeDraft(e.target.value)}
+                        placeholder="Write or generate a professional 150-word case summary..."
+                        className="w-full h-44 p-6 bg-slate-55 border border-slate-200 rounded-2xl outline-none focus:ring-2 focus:ring-teal-500/20 text-xs font-medium leading-relaxed font-sans placeholder-slate-400"
+                     />
+
+                     <div className="flex justify-between items-center bg-slate-50 p-4 border border-slate-100 rounded-2xl">
+                        <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Word count: {narrativeDraft.trim().split(/\s+/).filter(Boolean).length} / 150 (suggested)</span>
+                        <button 
+                           onClick={saveNarrative}
+                           disabled={savingNarrative || !narrativeDraft.trim()}
+                           className="px-8 py-3 bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer"
+                        >
+                          {savingNarrative ? 'Saving Narrative...' : 'Save Draft Narrative'}
+                        </button>
+                     </div>
+                  </div>
+
+                  <div className="border-t border-slate-100 max-w-4xl mx-auto my-12 pt-12 text-center flex flex-col items-center justify-center space-y-8">
+                     {activeCase.status === 'Pending Closure' ? (
+                       <>
+                         <div className="w-24 h-24 bg-teal-50 rounded-full flex items-center justify-center text-teal-600 mb-4 animate-bounce-slow mx-auto">
+                           <CheckCircle2 className="w-12 h-12" />
+                         </div>
+                         <div>
+                           <h3 className="text-2xl font-black text-slate-800 uppercase tracking-tighter mb-2">Final Case Report</h3>
+                           <p className="text-sm font-medium text-slate-500 max-w-md mx-auto italic">Generates a cryptographically signed PDF containing all case evidence, timeline events, and internal notes.</p>
+                         </div>
+                         <button 
+                           onClick={async () => {
+                              toast.success('Queuing report for compilation...');
+                              if (!activeCase.rawId) return toast.error('Mock case, cannot generate report.');
+                              try {
+                                await addDoc(collection(db, 'pendingReports'), {
+                                  caseId: activeCase.rawId,
+                                  investigatorUid: auth.currentUser?.uid || 'Unknown',
+                                  timestamp: serverTimestamp(),
+                                  status: 'queued'
+                                });
+
+                                // Trigger the server compilation immediately
+                                await fetch('/api/generateCaseReport', {
+                                  method: 'POST',
+                                  headers: {
+                                    'Content-Type': 'application/json'
+                                  },
+                                  body: JSON.stringify({
+                                    caseId: activeCase.rawId,
+                                    requestedBy: auth.currentUser?.uid || 'Unknown'
+                                  })
+                                });
+
+                                toast.success('Report generation requested successfully.');
+                              } catch (e) {
+                                toast.error('Failed to request report.');
+                              }
+                           }}
+                           className="px-10 py-5 bg-teal-600 text-white rounded-2xl shadow-xl shadow-teal-200 flex items-center gap-4 text-sm font-black uppercase tracking-widest hover:bg-teal-700 hover:scale-[1.02] transition-all cursor-pointer"
+                         >
+                           <Download className="w-5 h-5" /> Compile & Download Report
+                         </button>
+                       </>
+                     ) : (
+                       <div className="max-w-md mx-auto space-y-4">
+                         <div className="w-20 h-20 bg-amber-50 rounded-full flex items-center justify-center text-amber-500 mx-auto">
+                           <AlertCircle className="w-10 h-10" />
+                         </div>
+                         <h3 className="text-xl font-bold text-slate-800 uppercase">Pending Closure Required</h3>
+                         <p className="text-sm font-medium text-slate-400 leading-relaxed italic">
+                           This case is currently under status: <strong className="text-slate-800 font-extrabold">{activeCase.status}</strong>. 
+                           Official Closure Reports can only be compiled once the case status has been set to <strong className="text-teal-600 font-extrabold">Pending Closure</strong>.
+                         </p>
+                       </div>
+                     )}
+                  </div>
                 </motion.div>
               )}
            </AnimatePresence>

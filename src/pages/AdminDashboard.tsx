@@ -1277,17 +1277,23 @@ const CaseManagementTab = () => {
                 <div>
                   <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-6">Case Timeline</h4>
                   <div className="relative border-l-2 border-slate-200 ml-4 space-y-6 pb-4">
-                    {['Submitted', 'Validated', 'AI Routed', 'Assigned'].map((step, i) => (
-                      <div key={i} className="relative pl-8">
-                        <div className="absolute w-4 h-4 bg-teal-500 rounded-full -left-[9px] top-0.5 ring-4 ring-white" />
-                        <p className="text-sm font-black text-slate-800">{step}</p>
-                        <p className="text-xs font-medium text-slate-400 mt-1">2026-04-{10 + i} 10:00 AM</p>
+                    {(sc.raw?.statusHistory || []).map((step: any, i: number) => {
+                      const dateObj = step.timestamp?.seconds ? new Date(step.timestamp.seconds * 1000) : step.timestamp ? new Date(step.timestamp) : new Date();
+                      const formattedTime = dateObj.toLocaleString('en-US', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+                      return (
+                        <div key={i} className="relative pl-8">
+                          <div className="absolute w-4 h-4 bg-teal-500 rounded-full -left-[9px] top-0.5 ring-4 ring-white" />
+                          <p className="text-sm font-black text-slate-800">{step.status}</p>
+                          <p className="text-[11px] font-medium text-slate-500 mt-0.5">{step.note || step.reason || ''}</p>
+                          <p className="text-[10px] font-bold text-slate-400 mt-1 uppercase tracking-wider">{formattedTime} • BY: {step.actor || 'System'}</p>
+                        </div>
+                      );
+                    })}
+                    {(!sc.raw?.statusHistory || sc.raw.statusHistory.length === 0) && (
+                      <div className="text-slate-400 pl-4 py-4 text-xs italic font-medium">
+                        No history entries on this case.
                       </div>
-                    ))}
-                    <div className="relative pl-8">
-                      <div className="absolute w-4 h-4 bg-slate-200 border-2 border-slate-300 rounded-full -left-[9px] top-0.5 ring-4 ring-white" />
-                      <p className="text-sm font-bold text-slate-400">Under Investigation</p>
-                    </div>
+                    )}
                   </div>
                 </div>
               )}

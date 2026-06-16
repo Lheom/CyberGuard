@@ -1,7 +1,7 @@
 import express from "express";
 import path from "path";
 import { createServer as createViteServer } from "vite";
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { GoogleGenAI, Type } from "@google/genai";
 import dotenv from "dotenv";
 import fs from "fs";
 import * as admin from 'firebase-admin';
@@ -46,9 +46,15 @@ async function startServer() {
 
   app.use(express.json());
 
-  // Gemini Setup
-  const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || "");
-  const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash" });
+  // Gemini Setup using the modern @google/genai SDK (recommended model: gemini-3.5-flash)
+  const ai = new GoogleGenAI({ 
+    apiKey: process.env.GEMINI_API_KEY || "",
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build'
+      }
+    }
+  });
 
   // API Routes
   app.get("/api/health", (req, res) => {
@@ -103,13 +109,146 @@ Respond ONLY with a valid JSON object in this exact format, no other text:
   "urgencyFlag": boolean
 }`;
 
-      const result = await model.generateContent(prompt);
-      const text = result.response.text().trim();
+      const response = await ai.models.generateContent({
+        model: "gemini-3.5-flash",
+        contents: prompt
+      });
+      const text = response.text || "";
       const clean = text.replace(/```json|```/g, "").trim();
       res.json(JSON.parse(clean));
     } catch (error) {
       console.error("Classification error:", error);
       res.status(500).json({ error: "Failed to classify description" });
+    }
+  });
+
+  // 1. AI Forensic Brief Endpoint
+  app.post("/api/forensic-brief", async (req, res) => {
+    try {
+      const { caseId, title, description, crimeType, victimProfile, evidenceCount } = req.body;
+      if (!caseId || !description) {
+        return res.status(400).json({ error: "caseId and description are required" });
+      }
+
+      const prompt = `You are a professional Cyber Forensic Analyst on the CyberGuard platform of Bangladesh. 
+Generate a high-quality Forensics Investigation Brief for the following case:
+
+Case ID: ${caseId}
+Title: ${title || 'N/A'}
+Crime Type: ${crimeType || 'N/A'}
+Victim Profile: Gender: ${victimProfile?.gender || 'N/A'}, Is Minor: ${victimProfile?.isMinor ? 'Yes' : 'No'}
+Incident Description: "${description}"
+Evidence Files Uploaded: ${evidenceCount || 0}
+
+Respond ONLY with a valid, clean JSON object using the following structure, and NO markdown codeblocks or wrapper enclosing:
+{
+  "executiveSummary": "A concise, 3-sentence professional synthesis of the incident, cybercrime class, and primary concern for investigators.",
+  "keyFindings": [
+    "A major find based on cyber forensics heuristics (e.g., source IP, phishing pattern, social profiling)",
+    "Another find related to the victims risk profile or cyber safety"
+  ],
+  "recommendedActions": [
+    "A direct technical action (e.g., request preservation of MFS logs from provider, perform domain lookup)",
+    "An investigator legal action (e.g., file under Section 32 of Digital Security Act / Cyber Security Act)"
+  ],
+  "evidenceGaps": [
+    "Missing crucial evidence like transaction receipts, email headers, or URL records"
+  ],
+  "legalConsiderations": "Relevant sections of Bangladesh Cyber Security Act / Penal Code corresponding to this offence.",
+  "riskLevel": "Low | Medium | High | Critical",
+  "estimatedComplexity": "Low | Medium | High | Hard",
+  "suggestedSpecialization": "Recommended investigator specialty (e.g., Crypto-Forensics, Social Media Analysis, Threat Intel)"
+}`;
+
+      const response = await ai.models.generateContent({
+        model: "gemini-3.5-flash",
+        contents: prompt
+      });
+      const text = response.text || "";
+      const clean = text.replace(/```json|```/g, "").trim();
+      res.json(JSON.parse(clean));
+    } catch (error) {
+      console.error("AI Forensic brief generation error:", error);
+      res.status(500).json({ error: "Failed to generate AI forensics brief" });
+    }
+  });
+
+  // 2. Case Narrative Generator Endpoint
+  app.post("/api/case-narrative", async (req, res) => {
+    try {
+      const { description, crimeType, complainant, incidentDate, assignedAgency } = req.body;
+      if (!description) {
+        return res.status(400).json({ error: "Incident description is required" });
+      }
+
+      const prompt = `You are a cybercrime investigator compiling an official Case Narrative report under the laws of Bangladesh.
+Summarize the incident below into a highly cohesive, professional, objective 150-word formal Case Narrative.
+
+Incident Context:
+- Crime Category: ${crimeType || 'General Cybercrime'}
+- Complainant: ${complainant || 'Citizen victim'}
+- Incident Date: ${incidentDate || 'N/A'}
+- Assigned Agency: ${assignedAgency || 'CyberGuard Jurisdiction Portal'}
+- Original Victim Statement: "${description}"
+
+Write a coherent paragraph that flows perfectly, does not repeat the raw statement word-for-word, uses formal, legal Bangladesh investigator prose, avoids active personal pronouns, and stays strictly under 150 words. Do not show titles, headers, or lists - return only the plain text paragraph.`;
+
+      const response = await ai.models.generateContent({
+        model: "gemini-3.5-flash",
+        contents: prompt
+      });
+      res.json({ narrative: (response.text || "").trim() });
+    } catch (error) {
+      console.error("Narrative generation error:", error);
+      res.status(500).json({ error: "Failed to generate professional narrative" });
+    }
+  });
+
+  // 3. CyberSaathi Bilingual Chatbot Endpoint
+  app.post("/api/chat-saathi", async (req, res) => {
+    try {
+      const { messages } = req.body;
+      if (!messages || !Array.isArray(messages)) {
+        return res.status(400).json({ error: "Messages array is required" });
+      }
+
+      const trimmedList = messages.slice(-20);
+      const contents = trimmedList.map(msg => ({
+        role: msg.role === 'user' ? 'user' : 'model',
+        parts: [{ text: msg.text || msg.body || "" }]
+      }));
+
+      const systemInstruction = `You are CyberSaathi, a knowledgeable, empathetic, and professional cybercrime advice assistant built for citizens of Bangladesh. Your role is to:
+1. Guide citizens on identifying cybercrime types (e.g. CSAM, sextortion, email hacking, financial spam).
+2. Propose immediate prevention steps (e.g. report to local bank, secure social profiles with 2FA, document chat links).
+3. Explain the standard mandates of the 5 key agencies of CyberGuard:
+   - PCSWC (Women & Children support, CSAM, non-consensual image sharing).
+   - DMP CCD (Dhaka Facebook hacking, low-severity adult bullying).
+   - CID (Serious corporate breaches, major banking fraud >50,000 BDT).
+   - BTRC CIRT (IMEI, SIM clone, telecom carrier-layer fraud).
+   - CTTC (Cyberterrorism, darknet illicit drugs/weapons, extremist groups).
+4. Direct users on how to submit a formal secured complaint using the CyberGuard Portal.
+5. Provide critical emergency helplines immediately if an emergency is detected or if words like "suicide", "blackmail", "extortion", "nude", "police", "hacked" are in use.
+   Essential Numbers:
+   - 999 (National Emergency Services)
+   - 01730-336622 (Police Cyber Support for Women & Children / PCSWC)
+   - 10921 (National Help Line for Women & Children)
+
+BILINGUAL MANDATE: If the user types in Bangla (using Unicode ranges like \u0980-\u09FF), ALWAYS respond entirely in beautiful, correct Bangla. If they use English, ALWAYS respond in supportive, simple English. Keep responses concise and limited to 120 words. No technical jargon.`;
+
+      const response = await ai.models.generateContent({
+        model: "gemini-3.1-flash-lite",
+        contents: contents,
+        config: {
+          systemInstruction: systemInstruction,
+          temperature: 0.7
+        }
+      });
+
+      res.json({ text: (response.text || "").trim() });
+    } catch (error) {
+      console.error("CyberSaathi Chatbot Error:", error);
+      res.status(500).json({ error: "Faced processing error inside CyberSaathi node." });
     }
   });
 

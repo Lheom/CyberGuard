@@ -32,9 +32,10 @@ import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
 import { auth, db, storage } from '../firebase';
 import { signOut, RecaptchaVerifier, signInWithPhoneNumber } from 'firebase/auth';
-import { collection, addDoc, serverTimestamp, updateDoc, doc, arrayUnion, onSnapshot, query, orderBy, limit, where, Timestamp, getDocs } from 'firebase/firestore';
+import { collection, addDoc, serverTimestamp, updateDoc, doc, arrayUnion, onSnapshot, query, orderBy, limit, where, Timestamp, getDocs, setDoc } from 'firebase/firestore';
 import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import CaseRoutingSystem from '../components/CaseRoutingSystem';
+import { CyberSaathiBot } from '../components/CyberSaathiBot';
 
 import { toast } from 'sonner';
 import { computeSHA256 } from '../lib/crypto';
@@ -426,6 +427,7 @@ const navItems = [
            );
         })}
       </div>
+      <CyberSaathiBot />
     </div>
   );
 };
@@ -876,6 +878,21 @@ const ReportPage: React.FC<{ t: any; setActivePage: (page: string) => void; setC
       };
 
       const caseRef = await addDoc(collection(db, 'cases'), caseData);
+
+      // Save routing decision to separate collection routingDecisions where Document ID = caseIdStr
+      await setDoc(doc(db, 'routingDecisions', caseIdStr), {
+        agencyScores: [ { agency: assignedAgency, score: confidenceScore } ],
+        assignedAgency: assigned,
+        secondaryAgency: null,
+        confidenceScore,
+        decisionType,
+        ruleTriggered: baseRuleTriggered,
+        processingTimeMs: 150,
+        routedAt: serverTimestamp(),
+        isOverridden: false,
+        overrideHistory: [],
+        rerouteRequests: []
+      });
 
       // Write each newly uploaded evidence to the subcollection as defined in schema Section 2
       if (uploadedFiles && uploadedFiles.length > 0) {
