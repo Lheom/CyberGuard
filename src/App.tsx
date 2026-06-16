@@ -14,7 +14,6 @@ import InvestigatorDashboard from './pages/InvestigatorDashboard';
 import CaseDetails from './pages/CaseDetails';
 import AwarenessPortal from './pages/AwarenessPortal';
 import Settings from './pages/Settings';
-import ProjectReportPage from './pages/ProjectReportPage';
 import Navbar from './components/Navbar';
 import Layout from './components/Layout';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -87,7 +86,6 @@ function AppRoutes() {
       <Route path="/investigator/reports" element={user && profile?.role === 'investigator' ? <InvestigatorDashboard initialPage="Reports" /> : <Navigate to="/dashboard" />} />
       <Route path="/case/:id" element={user ? <Layout><CaseDetails /></Layout> : <Navigate to="/" />} />
       <Route path="/awareness" element={<Layout><AwarenessPortal /></Layout>} />
-      <Route path="/project-report" element={<ProjectReportPage />} />
       <Route path="/settings" element={user ? <Layout><Settings /></Layout> : <Navigate to="/" />} />
     </Routes>
   );
